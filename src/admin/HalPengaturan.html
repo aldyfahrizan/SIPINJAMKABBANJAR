@@ -1,0 +1,386 @@
+<style>
+  .pg-bagian { border-top: 1px solid var(--garis); padding-top: var(--j6); }
+  .pg-radio { display: grid; gap: var(--j2); }
+  .pg-radio label { display: flex; align-items: center; gap: var(--j2); min-height: var(--sentuh); }
+  .pg-radio input { width: 20px; height: 20px; margin: 0; }
+  .pg-contoh { font-family: var(--huruf-kode); overflow-wrap: anywhere; }
+  .pg-url { font-family: var(--huruf-kode); overflow-wrap: anywhere; }
+  .pg-field input[type="text"], .pg-field input[type="number"], .pg-field input[type="email"] { width: 100%; }
+  .pg-ubah { color: var(--awas); font-weight: 600; }
+  .pg-hasil:empty { display: none; }
+</style>
+
+<div class="kepala-hal">
+  <h2 class="judul-hal">Pengaturan</h2>
+  <button type="button" id="pg-muat-ulang">Muat ulang</button>
+</div>
+
+<div class="tumpuk-lega">
+  <section class="blok garis-siaga tumpuk" id="pg-siaga" aria-labelledby="pg-siaga-judul">
+    <h3 class="judul-bagian" id="pg-siaga-judul">Status siaga karhutla</h3>
+    <p>Saat Siaga Darurat atau Tanggap Darurat berlaku, cadangan siaga peralatan karhutla kritis ditahan dan tidak bisa dipinjamkan.</p>
+    <div id="pg-siaga-isi"></div>
+  </section>
+
+  <section class="tumpuk" aria-labelledby="pg-umum-judul">
+    <h3 class="judul-bagian" id="pg-umum-judul">Pengaturan umum</h3>
+    <div id="pg-umum-isi" class="tumpuk-lega"></div>
+  </section>
+
+  <section class="pg-bagian tumpuk" aria-labelledby="pg-ba-judul">
+    <h3 class="judul-bagian" id="pg-ba-judul">Pindai BA dari Drive</h3>
+    <p>Unggah hasil pindai berita acara ke folder <strong>01_BA_Masuk</strong> di dalam folder <strong>SIPAKAT BPBD Banjar</strong> di Google Drive.
+      Sistem membaca tiap berkas, membuat permohonan berstatus Diajukan atau menempelkan BA pengembalian ke peminjamannya, lalu memindahkan berkas ke folder diproses atau gagal.</p>
+    <div class="baris"><button type="button" id="pg-ba-pindai">Pindai sekarang</button></div>
+    <div id="pg-ba-hasil" class="pg-hasil tumpuk"></div>
+  </section>
+
+  <section class="pg-bagian tumpuk" aria-labelledby="pg-ingat-judul">
+    <h3 class="judul-bagian" id="pg-ingat-judul">Pengingat</h3>
+    <p>Pengingat jatuh tempo dikirim lewat email ke admin dan ke pemohon yang mencantumkan email. Pemicu otomatis menjalankan pindai BA tiap 15 menit dan pengingat tiap hari jam 07.00.</p>
+    <div class="baris">
+      <button type="button" id="pg-ingat-jalan">Jalankan pengingat sekarang</button>
+      <button type="button" id="pg-ingat-pemicu">Pasang pemicu otomatis</button>
+    </div>
+    <div id="pg-ingat-hasil" class="pg-hasil"></div>
+  </section>
+
+  <section class="pg-bagian tumpuk" aria-labelledby="pg-data-judul">
+    <h3 class="judul-bagian" id="pg-data-judul">Data awal</h3>
+    <p>Impor daftar aset awal 2026 ke sheet ASET. Data contoh hanya untuk mencoba aplikasi dan semuanya bertanda CONTOH.</p>
+    <div class="baris">
+      <button type="button" id="pg-data-impor">Impor aset awal 2026</button>
+      <button type="button" id="pg-data-contoh">Isi data contoh</button>
+    </div>
+    <div id="pg-data-hasil" class="pg-hasil"></div>
+  </section>
+
+  <section class="pg-bagian tumpuk" aria-labelledby="pg-portal-judul">
+    <h3 class="judul-bagian" id="pg-portal-judul">Portal publik</h3>
+    <div id="pg-portal-isi" class="tumpuk"></div>
+  </section>
+</div>
+
+<script>
+(window.SIPAKAT_ADMIN_ANTRE = window.SIPAKAT_ADMIN_ANTRE || []).push(function (A) {
+  'use strict';
+  var el = A.el;
+  var KUNCI_SIAGA = 'STATUS_SIAGA_KARHUTLA';
+  var ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  var NAMA_FIELD = {
+    NAMA_INSTANSI: 'Nama instansi', ALAMAT_KANTOR: 'Alamat kantor', KONTAK_PUBLIK: 'Kontak publik',
+    EMAIL_ADMIN: 'Email admin', PORTAL_AKTIF: 'Portal menerima permohonan',
+    MAKS_PERMOHONAN_PER_JAM: 'Batas permohonan per jam', HARI_PENGINGAT: 'Hari pengingat sebelum jatuh tempo',
+    MAKS_HARI_PENEMPATAN: 'Batas hari penempatan'
+  };
+  var ANGKA = { MAKS_PERMOHONAN_PER_JAM: 1, HARI_PENGINGAT: 1, MAKS_HARI_PENEMPATAN: 1 };
+  var urutan = 0;
+  var nomorId = 0;
+  var isiSiaga = document.getElementById('pg-siaga-isi');
+  var isiUmum = document.getElementById('pg-umum-isi');
+
+  function idBaru(a) { nomorId += 1; return 'pg-' + a + '-' + nomorId; }
+
+  function sibuk(tombol, ya, label) {
+    if (ya) {
+      tombol.dataset.asli = tombol.textContent;
+      tombol.disabled = true;
+      tombol.setAttribute('aria-busy', 'true');
+      tombol.textContent = label || 'Memproses...';
+    } else {
+      tombol.disabled = false;
+      tombol.removeAttribute('aria-busy');
+      if (tombol.dataset.asli) tombol.textContent = tombol.dataset.asli;
+    }
+  }
+
+  function pesanKotak(wadah, jenis, teks) {
+    A.kosongkan(wadah);
+    var kelas = { sukses: 'pesan-sukses', galat: 'pesan-galat', awas: 'pesan-awas' }[jenis] || 'pesan-info';
+    wadah.appendChild(el('div', { class: 'pesan ' + kelas }, el('p', null, teks)));
+  }
+
+  function judulKunci(k) {
+    if (NAMA_FIELD[k]) return NAMA_FIELD[k];
+    var t = k.replace(/^FORMAT_NOMOR_/, 'Format nomor ').replace(/_/g, ' ').toLowerCase();
+    t = t.replace(/\bnip\b/, 'NIP').replace(/\bbpbd\b/, 'BPBD').replace(/\bba\b/, 'BA').replace(/\bbast\b/, 'BAST');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  function contohNomor(fmt) {
+    if (!fmt) return '(kosong: nomor diisi manual)';
+    var d = new Date();
+    return String(fmt).replace(/\{seq\}/g, '001').replace(/\{romawi\}/g, ROMAWI[d.getMonth()])
+      .replace(/\{tahun\}/g, String(d.getFullYear()));
+  }
+
+  function benar(v) { return v === true || /^(true|ya|1)$/i.test(String(v)); }
+
+  // ---------- Status siaga ----------
+  function tampilSiaga(baris) {
+    A.kosongkan(isiSiaga);
+    var daftar = (A.konfig && A.konfig.STATUS_SIAGA) || [];
+    var sekarang = baris ? String(baris.nilai || '') : '';
+    var blok = document.getElementById('pg-siaga');
+    blok.className = 'blok garis-siaga tumpuk' + (daftar.indexOf(sekarang) > 0 ? ' aktif' : '');
+    var label = el('p', null, ['Status saat ini: ', A.labelStatus(sekarang || 'Belum diatur', sekarang === 'Normal' ? 'aman' : null)]);
+    var nama = idBaru('siaga');
+    var grup = el('fieldset', { class: 'pg-radio' }, [el('legend', null, 'Ubah status')].concat(daftar.map(function (s) {
+      return el('label', null, [el('input', { type: 'radio', name: nama, value: s, checked: s === sekarang }), s]);
+    })));
+    var simpan = el('button', { type: 'button', class: 'tombol-utama' }, 'Simpan status');
+    var hasil = el('div', { class: 'pg-hasil' });
+    simpan.addEventListener('click', function () {
+      var pilih = grup.querySelector('input:checked');
+      if (!pilih || pilih.value === sekarang) {
+        pesanKotak(hasil, 'info', 'Status tidak berubah. Pilih status lain bila ingin mengubahnya.');
+        return;
+      }
+      var baru = pilih.value;
+      var akibat = daftar.indexOf(baru) > 0
+        ? 'Cadangan siaga peralatan karhutla kritis akan ditahan dan tidak bisa dipinjamkan.'
+        : 'Cadangan siaga dilepas sehingga seluruh unit layak bisa dipinjamkan lagi.';
+      A.dialogKonfirmasi('Ubah status siaga?', ['Status akan berubah dari ' + (sekarang || 'belum diatur') + ' menjadi ' + baru + '.', akibat], 'Ya, ubah status')
+        .then(function (ya) {
+          if (!ya) return;
+          sibuk(simpan, true, 'Menyimpan...');
+          A.panggil('pengaturanSimpan', KUNCI_SIAGA, baru).then(function () {
+            sekarang = baru;
+            A.umumkan('Status siaga karhutla sekarang ' + baru + '.', 'sukses');
+            tampilSiaga({ kunci: KUNCI_SIAGA, nilai: baru });
+          }).catch(function (e) {
+            sibuk(simpan, false);
+            pesanKotak(hasil, 'galat', 'Status belum tersimpan. ' + e.message);
+            A.umumkan('Status siaga belum tersimpan. ' + e.message, 'galat');
+          });
+        });
+    });
+    isiSiaga.appendChild(el('div', { class: 'tumpuk' }, [label, daftar.length ? grup : el('p', { class: 'redup' }, 'Daftar status siaga tidak tersedia dari server.'), el('div', { class: 'baris' }, simpan), hasil]));
+  }
+
+  // ---------- Pengaturan umum ----------
+  function buatField(b) {
+    var id = idBaru('f');
+    var idPet = id + '-pet';
+    var k = b.kunci;
+    var petunjuk = b.keterangan ? String(b.keterangan) : '';
+    if (k === 'MAKS_HARI_PENEMPATAN') petunjuk = (petunjuk ? petunjuk + ' ' : '') + 'Batas ini usulan kebijakan internal, belum ketentuan resmi.';
+    var kontrol, contoh = null;
+    if (k === 'PORTAL_AKTIF') {
+      kontrol = el('input', { type: 'checkbox', id: id, name: k, checked: benar(b.nilai), 'aria-describedby': petunjuk ? idPet : null });
+      return {
+        node: el('div', { class: 'field pg-field' }, [
+          el('div', { class: 'field-baris' }, [kontrol, el('label', { for: id }, judulKunci(k))]),
+          petunjuk ? el('p', { class: 'petunjuk', id: idPet }, petunjuk) : null
+        ]),
+        kunci: k, asli: benar(b.nilai) ? 'TRUE' : 'FALSE',
+        baca: function () { return kontrol.checked ? 'TRUE' : 'FALSE'; }
+      };
+    }
+    var idContoh = id + '-contoh';
+    kontrol = el('input', {
+      type: ANGKA[k] ? 'number' : (k === 'EMAIL_ADMIN' ? 'email' : 'text'), id: id, name: k,
+      value: b.nilai === null || b.nilai === undefined ? '' : String(b.nilai),
+      min: ANGKA[k] ? '0' : null, inputmode: ANGKA[k] ? 'numeric' : null,
+      'aria-describedby': [petunjuk ? idPet : '', /^FORMAT_NOMOR_/.test(k) ? idContoh : ''].join(' ').trim() || null
+    });
+    if (/^FORMAT_NOMOR_/.test(k)) {
+      var teksContoh = el('span', { class: 'pg-contoh' }, contohNomor(kontrol.value));
+      contoh = el('p', { class: 'petunjuk', id: idContoh }, ['Contoh: ', teksContoh]);
+      kontrol.addEventListener('input', function () { A.teks(teksContoh, contohNomor(kontrol.value)); });
+    }
+    return {
+      node: el('div', { class: 'field pg-field' }, [
+        el('label', { for: id }, judulKunci(k)), kontrol,
+        petunjuk ? el('p', { class: 'petunjuk', id: idPet }, petunjuk) : null, contoh
+      ]),
+      kunci: k, asli: kontrol.value,
+      baca: function () { return kontrol.value.trim(); }
+    };
+  }
+
+  function buatGrup(judul, catatan, baris) {
+    if (!baris.length) return null;
+    var fields = baris.map(buatField);
+    var simpan = el('button', { type: 'button' }, 'Simpan');
+    var hasil = el('div', { class: 'pg-hasil' });
+    simpan.addEventListener('click', function () {
+      var ubah = fields.filter(function (f) { return f.baca() !== f.asli; });
+      if (!ubah.length) { pesanKotak(hasil, 'info', 'Tidak ada perubahan untuk disimpan.'); return; }
+      sibuk(simpan, true, 'Menyimpan...');
+      var gagal = [];
+      var jalan = Promise.resolve();
+      ubah.forEach(function (f) {
+        jalan = jalan.then(function () {
+          var nilai = f.baca();
+          return A.panggil('pengaturanSimpan', f.kunci, nilai)
+            .then(function () { f.asli = nilai; })
+            .catch(function (e) { gagal.push(judulKunci(f.kunci) + ': ' + e.message); });
+        });
+      });
+      jalan.then(function () {
+        sibuk(simpan, false);
+        A.kosongkan(hasil);
+        var ok = ubah.length - gagal.length;
+        if (!gagal.length) {
+          pesanKotak(hasil, 'sukses', ok + ' pengaturan ' + judul.toLowerCase() + ' tersimpan.');
+          A.umumkan(ok + ' pengaturan ' + judul.toLowerCase() + ' tersimpan.', 'sukses');
+        } else {
+          hasil.appendChild(el('div', { class: 'pesan pesan-galat' }, [
+            el('p', null, ok + ' tersimpan, ' + gagal.length + ' gagal. Periksa isian berikut lalu simpan lagi.'),
+            el('ul', null, gagal.map(function (g) { return el('li', null, g); }))
+          ]));
+          A.umumkan(gagal.length + ' pengaturan ' + judul.toLowerCase() + ' gagal disimpan.', 'galat');
+        }
+      });
+    });
+    return el('fieldset', { class: 'blok tumpuk' }, [
+      el('legend', null, judul),
+      catatan ? el('p', { class: 'redup kecil' }, catatan) : null,
+      el('div', { class: 'kisi-isian' }, fields.map(function (f) { return f.node; })),
+      el('div', { class: 'baris' }, simpan), hasil
+    ]);
+  }
+
+  function tampilUmum(daftar) {
+    A.kosongkan(isiUmum);
+    var sisa = daftar.filter(function (b) { return b && b.kunci && b.kunci !== KUNCI_SIAGA; });
+    function ambil(uji) {
+      var kena = sisa.filter(function (b) { return uji(b.kunci); });
+      sisa = sisa.filter(function (b) { return kena.indexOf(b) === -1; });
+      return kena;
+    }
+    function urut(keys) {
+      return ambil(function (k) { return keys.indexOf(k) !== -1; })
+        .sort(function (a, b) { return keys.indexOf(a.kunci) - keys.indexOf(b.kunci); });
+    }
+    var grup = [
+      buatGrup('Instansi dan kontak', null, urut(['NAMA_INSTANSI', 'ALAMAT_KANTOR', 'KONTAK_PUBLIK', 'EMAIL_ADMIN'])),
+      buatGrup('Portal', null, urut(['PORTAL_AKTIF', 'MAKS_PERMOHONAN_PER_JAM', 'HARI_PENGINGAT', 'MAKS_HARI_PENEMPATAN'])),
+      buatGrup('Pejabat penanda tangan', 'Isian yang kosong dicetak sebagai titik-titik pada dokumen.',
+        ambil(function (k) { return /^(NAMA|NIP|JABATAN)_/.test(k) && k !== 'NAMA_INSTANSI'; })),
+      buatGrup('Format nomor dokumen', 'Penanda: {seq} nomor urut 3 digit, {romawi} bulan dalam angka Romawi, {tahun} tahun empat digit. Contoh dihitung dengan nomor urut 001 dan bulan ini.',
+        ambil(function (k) { return /^FORMAT_NOMOR_/.test(k); })),
+      buatGrup('Lainnya', null, sisa)
+    ].filter(Boolean);
+    if (!grup.length) { A.keadaan(isiUmum, 'kosong', 'Belum ada baris pengaturan. Jalankan Setup dari menu SIPAKAT di Google Sheets.'); return; }
+    grup.forEach(function (g) { isiUmum.appendChild(g); });
+  }
+
+  function muat() {
+    var nomor = ++urutan;
+    A.keadaan(isiSiaga, 'memuat', 'Memuat status siaga...');
+    A.keadaan(isiUmum, 'memuat', 'Memuat pengaturan...');
+    A.panggil('pengaturanList').then(function (daftar) {
+      if (nomor !== urutan) return;
+      daftar = Array.isArray(daftar) ? daftar : [];
+      tampilSiaga(daftar.filter(function (b) { return b && b.kunci === KUNCI_SIAGA; })[0] || null);
+      tampilUmum(daftar);
+    }).catch(function (e) {
+      if (nomor !== urutan) return;
+      A.keadaan(isiSiaga, 'galat', e.message, { ulang: muat });
+      A.keadaan(isiUmum, 'galat', e.message, { ulang: muat });
+      A.umumkan('Pengaturan tidak dapat dimuat. ' + e.message, 'galat');
+    });
+    tampilPortal();
+  }
+
+  // ---------- Tindakan ----------
+  var tPindai = document.getElementById('pg-ba-pindai');
+  var hBa = document.getElementById('pg-ba-hasil');
+  tPindai.addEventListener('click', function () {
+    sibuk(tPindai, true, 'Memindai...');
+    A.keadaan(hBa, 'memuat', 'Memindai folder. Ini bisa memakan beberapa menit.');
+    A.panggil('scanBaFolder').then(function (r) {
+      sibuk(tPindai, false);
+      r = r || {};
+      var detail = Array.isArray(r.detail) ? r.detail : [];
+      var ringkas = (Number(r.diproses) || 0) + ' berkas diproses, ' + (Number(r.gagal) || 0) + ' gagal.';
+      A.kosongkan(hBa);
+      if (!detail.length) {
+        A.keadaan(hBa, 'kosong', 'Tidak ada berkas baru di folder 01_BA_Masuk.');
+        A.umumkan('Pindai selesai. Tidak ada berkas baru.', 'info');
+        return;
+      }
+      hBa.appendChild(el('p', { class: 'tabular' }, ringkas));
+      hBa.appendChild(A.tabel({ keterangan: 'Hasil pindai BA', kolom: [
+        { judul: 'Nama berkas', nilai: 'nama' },
+        { judul: 'Hasil', nilai: function (b) { return A.labelStatus(b.hasil, b.hasil === 'Gagal' ? 'bahaya' : 'aman'); } },
+        { judul: 'Alasan', nilai: function (b) { return b.alasan || '-'; } }
+      ], baris: detail }));
+      A.umumkan('Pindai selesai. ' + ringkas, r.gagal ? 'awas' : 'sukses');
+    }).catch(function (e) {
+      sibuk(tPindai, false);
+      A.keadaan(hBa, 'galat', 'Pindai gagal. ' + e.message);
+      A.umumkan('Pindai BA gagal. ' + e.message, 'galat');
+    });
+  });
+
+  function aksiSederhana(idTombol, idHasil, opsi) {
+    var t = document.getElementById(idTombol);
+    var h = document.getElementById(idHasil);
+    t.addEventListener('click', function () {
+      var lanjut = opsi.konfirmasi ? A.dialogKonfirmasi(opsi.konfirmasi[0], opsi.konfirmasi[1], opsi.konfirmasi[2]) : Promise.resolve(true);
+      lanjut.then(function (ya) {
+        if (!ya) return;
+        sibuk(t, true, opsi.sibuk);
+        A.keadaan(h, 'memuat', opsi.sibuk);
+        A.panggil(opsi.fungsi).then(function (r) {
+          sibuk(t, false);
+          var teks = opsi.ringkas(r || {});
+          pesanKotak(h, 'sukses', teks);
+          A.umumkan(teks, 'sukses');
+        }).catch(function (e) {
+          sibuk(t, false);
+          pesanKotak(h, 'galat', opsi.gagal + ' ' + e.message);
+          A.umumkan(opsi.gagal + ' ' + e.message, 'galat');
+        });
+      });
+    });
+  }
+
+  aksiSederhana('pg-ingat-jalan', 'pg-ingat-hasil', {
+    fungsi: 'pengingatHarian', sibuk: 'Mengirim pengingat...', gagal: 'Pengingat tidak terkirim.',
+    ringkas: function (r) { return 'Pengingat selesai: ' + (Number(r.dikirim) || 0) + ' email dikirim, ' + (Number(r.dilewati) || 0) + ' dilewati.'; }
+  });
+  aksiSederhana('pg-ingat-pemicu', 'pg-ingat-hasil', {
+    fungsi: 'pasangPemicuOtomatis', sibuk: 'Memasang pemicu...', gagal: 'Pemicu belum terpasang.',
+    ringkas: function (r) { return r.pesan || 'Pemicu otomatis terpasang.'; }
+  });
+  aksiSederhana('pg-data-impor', 'pg-data-hasil', {
+    fungsi: 'imporAsetAwal2026', sibuk: 'Mengimpor aset...', gagal: 'Impor gagal.',
+    konfirmasi: ['Impor aset awal 2026?', ['Aset yang kode barangnya sudah ada akan dilewati, jadi impor ini aman diulang.', 'Data aset yang sudah ada tidak diubah.'], 'Impor sekarang'],
+    ringkas: function (r) { return 'Impor selesai: ' + (Number(r.ditambah) || 0) + ' aset ditambahkan, ' + (Number(r.dilewati) || 0) + ' dilewati karena sudah ada, dari ' + (Number(r.total) || 0) + ' baris.'; }
+  });
+  aksiSederhana('pg-data-contoh', 'pg-data-hasil', {
+    fungsi: 'seedContoh', sibuk: 'Mengisi data contoh...', gagal: 'Data contoh tidak terisi.',
+    ringkas: function (r) { return r.pesan || 'Data contoh ditambahkan.'; }
+  });
+
+  // ---------- Portal ----------
+  function tampilPortal() {
+    var wadah = document.getElementById('pg-portal-isi');
+    A.kosongkan(wadah);
+    var url = A.urlPortal ? String(A.urlPortal) : '';
+    if (!url) {
+      wadah.appendChild(el('p', null, 'Aplikasi web belum di-deploy, jadi tautan portal belum ada. Deploy proyek Apps Script sebagai aplikasi web, lalu buka lagi panel ini.'));
+      return;
+    }
+    var status = el('p', { class: 'kecil', role: 'status' });
+    var salin = el('button', { type: 'button' }, 'Salin tautan');
+    salin.addEventListener('click', function () {
+      function gagalSalin() { A.teks(status, 'Tautan tidak dapat disalin otomatis. Pilih teks tautan di atas lalu salin manual.'); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { A.teks(status, 'Tautan portal disalin.'); }, gagalSalin);
+      } else { gagalSalin(); }
+    });
+    wadah.appendChild(el('p', { class: 'pg-url' }, url));
+    wadah.appendChild(el('div', { class: 'baris' }, [salin,
+      el('a', { href: url, target: '_blank', rel: 'noopener', class: 'tombol' }, 'Buka portal (tab baru)')]));
+    wadah.appendChild(status);
+  }
+
+  document.getElementById('pg-muat-ulang').addEventListener('click', muat);
+  A.daftar('pengaturan', { judul: 'Pengaturan', tampil: function () { muat(); } });
+});
+</script>

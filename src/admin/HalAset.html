@@ -1,0 +1,703 @@
+<style>
+/* HalAset (pemilik: A1). Hanya gaya khusus halaman ini; token dari admin/Gaya. */
+.as-subtab { display: flex; flex-wrap: wrap; gap: var(--j2); margin: var(--j4) 0; border-bottom: 1px solid var(--garis); }
+.as-subtab [role="tab"] { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-weight: 400; }
+.as-subtab [role="tab"][aria-selected="true"] { border-bottom-color: var(--tinta); font-weight: 700; }
+.as-rekap { display: flex; flex-wrap: wrap; gap: var(--j2) var(--j6); margin: 0; padding: var(--j3); border: 1px solid var(--garis); border-radius: var(--r); }
+.as-rekap div { min-width: 0; }
+.as-rekap dt { font-size: 14px; color: var(--tinta-2); }
+.as-rekap dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.as-rekap .as-total dd { font-size: 24px; }
+.as-tanda { display: flex; flex-wrap: wrap; gap: var(--j1); }
+.as-isi-baris { display: grid; grid-template-columns: minmax(0, 1fr) 7rem auto; gap: var(--j2); align-items: end; padding: var(--j2) 0; border-bottom: 1px solid var(--garis); }
+.as-isi-baris .field { min-width: 0; }
+.as-isi-paket { margin: 0; padding-left: 1.2em; }
+.as-dialog { width: min(40rem, calc(100vw - 32px)); }
+.as-dialog form { margin: 0; }
+@media (max-width: 480px) {
+  .as-isi-baris { grid-template-columns: minmax(0, 1fr) 6rem; }
+  .as-isi-baris > button { grid-column: 1 / -1; }
+}
+</style>
+
+<div class="tumpuk" id="as-akar">
+  <div class="kepala-hal">
+    <h2 class="judul-hal">Aset, lokasi, dan paket</h2>
+  </div>
+  <div class="as-subtab" role="tablist" aria-label="Jenis data aset" id="as-subtab">
+    <button type="button" role="tab" id="as-tab-aset" aria-controls="as-p-aset" aria-selected="true" tabindex="0" data-sub="aset">Aset</button>
+    <button type="button" role="tab" id="as-tab-lokasi" aria-controls="as-p-lokasi" aria-selected="false" tabindex="-1" data-sub="lokasi">Lokasi</button>
+    <button type="button" role="tab" id="as-tab-paket" aria-controls="as-p-paket" aria-selected="false" tabindex="-1" data-sub="paket">Paket</button>
+  </div>
+
+  <div role="tabpanel" id="as-p-aset" aria-labelledby="as-tab-aset" class="tumpuk">
+    <div class="baris-antara">
+      <h3 class="judul-bagian" id="as-j-aset" tabindex="-1">Daftar aset</h3>
+      <button type="button" class="tombol-utama" id="as-tambah-aset">Tambah aset</button>
+    </div>
+    <div id="as-rekap" aria-live="polite"></div>
+    <form class="bilah" id="as-saring" role="search" aria-label="Saring aset">
+      <div class="field"><label for="as-f-kategori">Kategori</label><select id="as-f-kategori" name="kategori"></select></div>
+      <div class="field"><label for="as-f-lokasi">Lokasi</label><select id="as-f-lokasi" name="lokasi_id"></select></div>
+      <div class="field"><label for="as-f-kondisi">Kondisi</label><select id="as-f-kondisi" name="kondisi"></select></div>
+      <div class="field"><label for="as-f-cari">Cari nama, kode, merk</label><input type="search" id="as-f-cari" name="cari" autocomplete="off"></div>
+      <button type="submit">Cari</button>
+      <button type="button" class="tombol-teks" id="as-f-ulang">Hapus saringan</button>
+    </form>
+    <div id="as-daftar-aset" aria-live="polite"></div>
+  </div>
+
+  <div role="tabpanel" id="as-p-lokasi" aria-labelledby="as-tab-lokasi" class="tumpuk" hidden>
+    <div class="baris-antara">
+      <h3 class="judul-bagian" id="as-j-lokasi" tabindex="-1">Daftar lokasi</h3>
+      <button type="button" class="tombol-utama" id="as-tambah-lokasi">Tambah lokasi</button>
+    </div>
+    <div id="as-daftar-lokasi" aria-live="polite"></div>
+  </div>
+
+  <div role="tabpanel" id="as-p-paket" aria-labelledby="as-tab-paket" class="tumpuk" hidden>
+    <div class="baris-antara">
+      <h3 class="judul-bagian" id="as-j-paket" tabindex="-1">Daftar paket peralatan</h3>
+      <button type="button" class="tombol-utama" id="as-tambah-paket">Tambah paket</button>
+    </div>
+    <div id="as-daftar-paket" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+(window.SIPAKAT_ADMIN_ANTRE = window.SIPAKAT_ADMIN_ANTRE || []).push(function (A) {
+  'use strict';
+  var el = A.el;
+  var $ = function (id) { return document.getElementById(id); };
+  var sub = 'aset';
+  var cacheLokasi = null;
+  var cacheAsetSemua = null;
+  var tunggu = null;
+  var nomor = 0;
+
+  function benar(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
+  function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
+  function idBaru(a) { nomor += 1; return 'as-' + a + '-' + nomor; }
+  function k() { return A.konfig || {}; }
+
+  function opsi(select, daftar, labelSemua, nilai) {
+    A.kosongkan(select);
+    if (labelSemua !== null) select.appendChild(el('option', { value: '' }, labelSemua));
+    daftar.forEach(function (o) {
+      var v = typeof o === 'object' ? o.v : o;
+      var t = typeof o === 'object' ? o.t : o;
+      select.appendChild(el('option', { value: v }, t));
+    });
+    if (nilai !== undefined) select.value = nilai;
+  }
+
+  function sibuk(tombol, ya) {
+    if (!tombol) return;
+    tombol.disabled = !!ya;
+    if (ya) tombol.setAttribute('aria-busy', 'true'); else tombol.removeAttribute('aria-busy');
+  }
+
+  /* Server melempar pesan galat gabungan; pecah per kalimat dan cocokkan ke isian. */
+  function petakanGalat(pesan, peta) {
+    var hasil = {};
+    var sisa = [];
+    var akhir = null;
+    String(pesan || '').split(/(?<=\.)\s+(?=[A-Z])/).forEach(function (kal) {
+      var cocok = null;
+      for (var i = 0; i < peta.length; i += 1) if (peta[i][0].test(kal)) { cocok = peta[i][1]; break; }
+      if (cocok && !hasil[cocok]) { hasil[cocok] = kal; akhir = cocok; }
+      else if (!cocok && akhir) hasil[akhir] += ' ' + kal; // kalimat lanjutan (saran tindakan)
+      else { sisa.push(kal); akhir = null; }
+    });
+    if (sisa.length) hasil._umum = sisa.join(' ');
+    return hasil;
+  }
+
+  function lokasiSiap(paksa) {
+    if (cacheLokasi && !paksa) return Promise.resolve(cacheLokasi);
+    return A.panggil('lokasiList').then(function (d) { cacheLokasi = Array.isArray(d) ? d : []; return cacheLokasi; });
+  }
+
+  function opsiLokasi() {
+    return (cacheLokasi || []).map(function (l) { return { v: String(l.id), t: l.nama_lokasi || l.id }; });
+  }
+
+  // ---------------- sub-tab ----------------
+  var tombolSub = Array.prototype.slice.call($('as-subtab').querySelectorAll('[role="tab"]'));
+  function pilihSub(nama, fokus) {
+    sub = nama;
+    tombolSub.forEach(function (t) {
+      var ya = t.getAttribute('data-sub') === nama;
+      t.setAttribute('aria-selected', ya ? 'true' : 'false');
+      t.tabIndex = ya ? 0 : -1;
+      $(t.getAttribute('aria-controls')).hidden = !ya;
+      if (ya && fokus) t.focus();
+    });
+    if (nama === 'aset') muatAset();
+    else if (nama === 'lokasi') muatLokasi();
+    else muatPaket();
+  }
+  tombolSub.forEach(function (t, i) {
+    t.addEventListener('click', function () { pilihSub(t.getAttribute('data-sub')); });
+    t.addEventListener('keydown', function (e) {
+      var j = -1;
+      if (e.key === 'ArrowRight') j = (i + 1) % tombolSub.length;
+      else if (e.key === 'ArrowLeft') j = (i - 1 + tombolSub.length) % tombolSub.length;
+      else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = tombolSub.length - 1;
+      if (j < 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pilihSub(tombolSub[j].getAttribute('data-sub'), true);
+    });
+  });
+
+  // ---------------- dialog formulir ----------------
+  function bukaDialog(judul, isiNodes, labelSimpan, simpan) {
+    var pembuka = document.activeElement;
+    var idJ = idBaru('dj');
+    var form = el('form', { novalidate: true });
+    var tombolSimpan = el('button', { type: 'submit', class: 'tombol-utama' }, labelSimpan);
+    var batal = el('button', { type: 'button' }, 'Batal');
+    var d = el('dialog', { class: 'dialog as-dialog', 'aria-labelledby': idJ }, form);
+    form.appendChild(el('div', { class: 'dialog-kepala' }, el('h2', { id: idJ, class: 'judul-bagian' }, judul)));
+    var isi = el('div', { class: 'dialog-isi tumpuk' }, isiNodes);
+    form.appendChild(isi);
+    form.appendChild(el('div', { class: 'dialog-aksi' }, [batal, tombolSimpan]));
+    var f = A.formulir(isi);
+    var ctx = {
+      d: d, f: f, isi: isi,
+      tutup: function () { d.close(); },
+      pembuka: pembuka
+    };
+    batal.addEventListener('click', function () { d.close(); });
+    d.addEventListener('close', function () {
+      if (d.parentNode) d.parentNode.removeChild(d);
+      var tuju = ctx.fokusSetelah || pembuka;
+      if (!tuju || !document.contains(tuju)) tuju = $('as-j-' + sub);
+      if (tuju && tuju.focus) tuju.focus();
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (tombolSimpan.disabled) return;
+      sibuk(tombolSimpan, true);
+      Promise.resolve().then(function () { return simpan(ctx); }).then(function () {
+        sibuk(tombolSimpan, false);
+      }, function (er) {
+        sibuk(tombolSimpan, false);
+        console.error('HalAset: simpan gagal', er);
+      });
+    });
+    document.body.appendChild(d);
+    d.showModal();
+    var pertama = isi.querySelector('input:not([disabled]), select, textarea');
+    if (pertama) pertama.focus();
+    return ctx;
+  }
+
+  function field(label, kontrol, petunjuk, wajib) {
+    if (!kontrol.id) kontrol.id = idBaru('i');
+    var anak = [el('label', { for: kontrol.id }, [label, wajib ? el('span', { class: 'wajib' }, ' (wajib)') : null]), kontrol];
+    if (petunjuk) {
+      var idP = kontrol.id + '-petunjuk';
+      kontrol.setAttribute('aria-describedby', idP);
+      anak.push(el('p', { class: 'petunjuk', id: idP }, petunjuk));
+    }
+    return el('div', { class: 'field' }, anak);
+  }
+
+  function centang(label, kontrol, petunjuk) {
+    if (!kontrol.id) kontrol.id = idBaru('c');
+    var anak = [el('div', { class: 'field-baris' }, [kontrol, el('label', { for: kontrol.id }, label)])];
+    if (petunjuk) {
+      var idP = kontrol.id + '-petunjuk';
+      kontrol.setAttribute('aria-describedby', idP);
+      anak.push(el('p', { class: 'petunjuk', id: idP }, petunjuk));
+    }
+    return el('div', { class: 'field' }, anak);
+  }
+
+  function pilihan(nama, daftar, nilai, kosong) {
+    var s = el('select', { name: nama });
+    opsi(s, daftar, kosong === undefined ? null : kosong, nilai);
+    return s;
+  }
+
+  function hasilSimpan(ctx, pesanSukses, muat) {
+    return function () {
+      ctx.tutup();
+      A.umumkan(pesanSukses, 'sukses');
+      muat();
+    };
+  }
+
+  function tampilkanGalatServer(ctx, peta) {
+    return function (e) {
+      ctx.f.tampilGalat(petakanGalat(e && e.message, peta));
+    };
+  }
+
+  function konfirmasiHapus(judul, isi, fungsi, id, pesanSukses, muat) {
+    A.dialogKonfirmasi(judul, isi, 'Ya, hapus', { bahaya: true }).then(function (ya) {
+      if (!ya) return;
+      A.umumkan('Menghapus...', 'info');
+      A.panggil(fungsi, id).then(function () {
+        A.umumkan(pesanSukses, 'sukses');
+        muat();
+        var h = $('as-j-' + sub); if (h) h.focus();
+      }, function (e) {
+        A.umumkan(e.message, 'galat');
+      });
+    });
+  }
+
+  // ================= ASET =================
+  function bacaSaring() {
+    return {
+      kategori: $('as-f-kategori').value,
+      lokasi_id: $('as-f-lokasi').value,
+      kondisi: $('as-f-kondisi').value,
+      cari: $('as-f-cari').value.trim()
+    };
+  }
+
+  function isiSaring() {
+    var s = bacaSaring();
+    opsi($('as-f-kategori'), k().KATEGORI_ASET || [], 'Semua kategori', s.kategori);
+    opsi($('as-f-kondisi'), k().KONDISI || [], 'Semua kondisi', s.kondisi);
+    opsi($('as-f-lokasi'), opsiLokasi(), 'Semua lokasi', s.lokasi_id);
+  }
+
+  function muatRekap() {
+    var w = $('as-rekap');
+    A.keadaan(w, 'memuat', 'Memuat rekap unit...');
+    A.panggil('asetRekap').then(function (r) {
+      r = r || {};
+      A.kosongkan(w);
+      var kat = Array.isArray(r.per_kategori) ? r.per_kategori : [];
+      w.appendChild(el('dl', { class: 'as-rekap', 'aria-label': 'Rekap unit aset' }, [
+        el('div', { class: 'as-total' }, [el('dt', null, 'Total unit'), el('dd', null, A.angka(r.total_unit))]),
+        kat.map(function (x) {
+          return el('div', null, [el('dt', null, x.kategori), el('dd', null, A.angka(x.total_unit) + ' unit')]);
+        })
+      ]));
+    }, function (e) {
+      A.keadaan(w, 'galat', 'Rekap unit tidak dapat dimuat. ' + e.message, { ulang: muatRekap });
+    });
+  }
+
+  function tanda(a) {
+    var t = [];
+    if (benar(a.kritis_karhutla)) t.push(A.labelStatus('Kritis karhutla', 'awas'));
+    if (benar(a.kritis_karhutla) && n(a.cadangan_siaga) > 0) t.push(A.labelStatus('Cadangan siaga ' + A.angka(a.cadangan_siaga), 'netral'));
+    if (!benar(a.dapat_dipinjam)) t.push(A.labelStatus('Tidak dapat dipinjam', 'netral'));
+    return t.length ? el('span', { class: 'as-tanda' }, t) : '';
+  }
+
+  function muatAset() {
+    var w = $('as-daftar-aset');
+    var s = bacaSaring();
+    A.keadaan(w, 'memuat', 'Memuat daftar aset...');
+    muatRekap();
+    lokasiSiap().then(isiSaring, function () { /* daftar lokasi gagal: saringan lokasi tetap kosong */ });
+    A.panggil('asetList', s).then(function (d) {
+      d = Array.isArray(d) ? d : [];
+      var adaSaring = s.kategori || s.lokasi_id || s.kondisi || s.cari;
+      if (!adaSaring) cacheAsetSemua = d;
+      if (!d.length) {
+        if (adaSaring) {
+          A.keadaan(w, 'kosong', 'Tidak ada aset yang cocok dengan saringan ini. Ubah saringan atau hapus saringan.',
+            { aksi: aturUlangSaring, labelAksi: 'Hapus saringan' });
+        } else {
+          A.keadaan(w, 'kosong', 'Belum ada aset. Tambahkan aset satu per satu, atau impor data aset 2026 dari tab Pengaturan.',
+            { aksi: function () { formAset(null); }, labelAksi: 'Tambah aset' });
+        }
+        return;
+      }
+      A.kosongkan(w);
+      w.appendChild(el('p', { class: 'redup kecil' }, d.length + ' baris aset ditampilkan.'));
+      w.appendChild(A.tabel({
+        keterangan: 'Daftar aset',
+        kolom: [
+          { judul: 'Kode', nilai: function (a) { return a.kode_barang ? A.labelKode(a.kode_barang) : '-'; } },
+          { judul: 'Nama barang', kepalaBaris: true, nilai: 'nama_barang' },
+          { judul: 'Jenis / merk / tipe', nilai: function (a) { return [a.jenis, a.merk, a.tipe].filter(Boolean).join(' / ') || '-'; } },
+          { judul: 'Jumlah', angka: true, nilai: function (a) { return A.angka(a.jumlah) + ' ' + (a.satuan || ''); } },
+          { judul: 'Tersedia sekarang', angka: true, nilai: function (a) { return A.angka(a.tersedia_sekarang); } },
+          { judul: 'Kondisi', nilai: function (a) { return A.labelStatus(a.kondisi); } },
+          { judul: 'Lokasi', nilai: function (a) { return a.nama_lokasi || '-'; } },
+          { judul: 'Tanda', nilai: tanda },
+          { judul: 'Aksi', nilai: function (a) {
+            return el('span', { class: 'sel-aksi baris' }, [
+              el('button', { type: 'button', class: 'tombol-kecil', 'aria-label': 'Ubah ' + (a.nama_barang || 'aset'), onclick: function () { formAset(a); } }, 'Ubah'),
+              el('button', { type: 'button', class: 'tombol-kecil tombol-bahaya', 'aria-label': 'Hapus ' + (a.nama_barang || 'aset'),
+                onclick: function () {
+                  konfirmasiHapus('Hapus aset ini?', 'Aset "' + (a.nama_barang || a.id) + '" (' + A.angka(a.jumlah) + ' ' + (a.satuan || 'unit') +
+                    ') akan dihapus dari daftar. Tindakan ini tidak dapat dibatalkan.', 'asetDelete', a.id, 'Aset ' + (a.nama_barang || '') + ' dihapus.', muatAset);
+                } }, 'Hapus')
+            ]);
+          } }
+        ],
+        baris: d
+      }));
+    }, function (e) {
+      A.keadaan(w, 'galat', e.message, { ulang: muatAset });
+    });
+  }
+
+  function aturUlangSaring() {
+    $('as-f-kategori').value = ''; $('as-f-lokasi').value = ''; $('as-f-kondisi').value = ''; $('as-f-cari').value = '';
+    muatAset();
+    $('as-f-kategori').focus();
+  }
+
+  $('as-saring').addEventListener('submit', function (e) { e.preventDefault(); muatAset(); });
+  ['as-f-kategori', 'as-f-lokasi', 'as-f-kondisi'].forEach(function (id) { $(id).addEventListener('change', muatAset); });
+  $('as-f-cari').addEventListener('input', function () {
+    clearTimeout(tunggu);
+    tunggu = setTimeout(muatAset, 500);
+  });
+  $('as-f-ulang').addEventListener('click', aturUlangSaring);
+  $('as-tambah-aset').addEventListener('click', function () { formAset(null); });
+
+  var PETA_ASET = [
+    [/^Nama barang/i, 'nama_barang'], [/^Kategori/i, 'kategori'], [/^Kondisi/i, 'kondisi'], [/^Satuan/i, 'satuan'],
+    [/^Lokasi/i, 'lokasi_id'], [/^Cadangan/i, 'cadangan_siaga'], [/^Jumlah/i, 'jumlah'],
+    [/^Tahun/i, 'tahun_perolehan'], [/^Alamat foto/i, 'foto_url']
+  ];
+
+  function validasiAset(v) {
+    var g = {};
+    if (!v.nama_barang) g.nama_barang = 'Nama barang wajib diisi.';
+    else if (v.nama_barang.length > 150) g.nama_barang = 'Nama barang paling panjang 150 karakter.';
+    if (!v.satuan) g.satuan = 'Satuan wajib diisi, misalnya unit, buah, atau rol.';
+    if (!v.lokasi_id) g.lokasi_id = 'Lokasi penyimpanan wajib dipilih.';
+    if (v.jumlah === '' || !Number.isInteger(v.jumlah) || v.jumlah < 0) g.jumlah = 'Jumlah harus bilangan bulat, 0 atau lebih.';
+    if (v.kritis_karhutla) {
+      if (v.cadangan_siaga === '' || !Number.isInteger(v.cadangan_siaga) || v.cadangan_siaga < 0) g.cadangan_siaga = 'Cadangan siaga harus bilangan bulat, 0 atau lebih.';
+      else if (!g.jumlah && v.cadangan_siaga > v.jumlah) g.cadangan_siaga = 'Cadangan siaga tidak boleh melebihi jumlah barang (' + v.jumlah + ').';
+    }
+    var maks = new Date().getFullYear();
+    if (v.tahun_perolehan !== '' && (!Number.isInteger(v.tahun_perolehan) || v.tahun_perolehan < 1990 || v.tahun_perolehan > maks)) {
+      g.tahun_perolehan = 'Tahun perolehan harus antara 1990 dan ' + maks + ', atau dikosongkan.';
+    }
+    if (v.foto_url && v.foto_url.indexOf('https://') !== 0) g.foto_url = 'Alamat foto harus diawali https://.';
+    return g;
+  }
+
+  function formAset(a) {
+    lokasiSiap().then(function () { tampilFormAset(a); }, function (e) {
+      A.umumkan('Daftar lokasi tidak dapat dimuat, jadi formulir aset belum bisa dibuka. ' + e.message, 'galat');
+    });
+  }
+
+  function tampilFormAset(a) {
+    var baru = !a;
+    a = a || { kategori: (k().KATEGORI_ASET || [])[0], kondisi: (k().KONDISI || [])[0], dapat_dipinjam: true, kritis_karhutla: false, cadangan_siaga: 0 };
+    if (!cacheLokasi.length) {
+      A.umumkan('Belum ada lokasi penyimpanan. Tambahkan lokasi di bagian Lokasi lebih dulu.', 'awas');
+      pilihSub('lokasi', true);
+      return;
+    }
+    var kritis = el('input', { type: 'checkbox', name: 'kritis_karhutla' });
+    var cadangan = el('input', { type: 'number', name: 'cadangan_siaga', min: '0', step: '1', inputmode: 'numeric' });
+    function selaras() { cadangan.disabled = !kritis.checked; }
+    kritis.addEventListener('change', selaras);
+    var isi = [
+      el('div', { class: 'kisi-isian' }, [
+        field('Nama barang', el('input', { type: 'text', name: 'nama_barang', maxlength: '150', autocomplete: 'off' }), null, true),
+        field('Kode barang', el('input', { type: 'text', name: 'kode_barang', autocomplete: 'off' }), 'Kode inventaris BMD, bila ada.'),
+        field('Kategori', pilihan('kategori', k().KATEGORI_ASET || []), null, true),
+        field('Jenis', el('input', { type: 'text', name: 'jenis', autocomplete: 'off' })),
+        field('Merk', el('input', { type: 'text', name: 'merk', autocomplete: 'off' })),
+        field('Tipe', el('input', { type: 'text', name: 'tipe', autocomplete: 'off' })),
+        field('Jumlah', el('input', { type: 'number', name: 'jumlah', min: '0', step: '1', inputmode: 'numeric' }), null, true),
+        field('Satuan', el('input', { type: 'text', name: 'satuan', autocomplete: 'off' }), 'Misalnya unit, buah, atau rol.', true),
+        field('Kondisi', pilihan('kondisi', k().KONDISI || []), null, true),
+        field('Lokasi penyimpanan', pilihan('lokasi_id', opsiLokasi(), undefined, 'Pilih lokasi'), null, true),
+        field('Sumber dana', el('input', { type: 'text', name: 'sumber_dana', autocomplete: 'off' })),
+        field('Tahun perolehan', el('input', { type: 'number', name: 'tahun_perolehan', min: '1990', step: '1', inputmode: 'numeric' })),
+        field('Alamat foto', el('input', { type: 'url', name: 'foto_url', autocomplete: 'off' }), 'Diawali https://. Boleh dikosongkan.')
+      ]),
+      centang('Dapat dipinjam', el('input', { type: 'checkbox', name: 'dapat_dipinjam' }), 'Bila tidak dicentang, barang tidak muncul di katalog publik.'),
+      centang('Kritis karhutla', kritis, 'Dihitung dalam kesiapsiagaan karhutla di Ringkasan.'),
+      field('Cadangan siaga', cadangan, 'Jumlah unit yang wajib tinggal di gudang saat Siaga/Tanggap Darurat karhutla. Aktif bila Kritis karhutla dicentang.'),
+      field('Keterangan', el('textarea', { name: 'keterangan', rows: '3', maxlength: '1000' }))
+    ];
+    var ctx = bukaDialog(baru ? 'Tambah aset' : 'Ubah aset', isi, baru ? 'Simpan aset' : 'Simpan perubahan', function (c) {
+      c.f.bersihGalat();
+      var v = c.f.bacaNilai();
+      if (!v.kritis_karhutla) v.cadangan_siaga = 0;
+      var g = validasiAset(v);
+      if (Object.keys(g).length) { c.f.tampilGalat(g); return; }
+      if (!baru) v.id = a.id;
+      return A.panggil('asetSave', v).then(function (r) {
+        if (r && r.ok === false && r.galat) { c.f.tampilGalat(r.galat); return; }
+        if (baru) c.fokusSetelah = $('as-tambah-aset');
+        hasilSimpan(c, 'Aset ' + v.nama_barang + (baru ? ' ditambahkan.' : ' diperbarui.'), function () { cacheAsetSemua = null; muatAset(); })();
+      }, tampilkanGalatServer(c, PETA_ASET));
+    });
+    var nilai = {};
+    Object.keys(a).forEach(function (x) { nilai[x] = a[x]; });
+    nilai.lokasi_id = a.lokasi_id ? String(a.lokasi_id) : '';
+    nilai.dapat_dipinjam = benar(a.dapat_dipinjam);
+    nilai.kritis_karhutla = benar(a.kritis_karhutla);
+    ctx.f.isi(nilai);
+    selaras();
+  }
+
+  // ================= LOKASI =================
+  function muatLokasi() {
+    var w = $('as-daftar-lokasi');
+    A.keadaan(w, 'memuat', 'Memuat daftar lokasi...');
+    lokasiSiap(true).then(function (d) {
+      if (!d.length) {
+        A.keadaan(w, 'kosong', 'Belum ada lokasi. Tambahkan gudang atau pos tempat peralatan disimpan.',
+          { aksi: function () { formLokasi(null); }, labelAksi: 'Tambah lokasi' });
+        return;
+      }
+      A.kosongkan(w);
+      w.appendChild(A.tabel({
+        keterangan: 'Daftar lokasi',
+        kolom: [
+          { judul: 'Nama lokasi', kepalaBaris: true, nilai: 'nama_lokasi' },
+          { judul: 'Jenis', nilai: function (l) { return l.jenis_lokasi || '-'; } },
+          { judul: 'Kecamatan / desa', nilai: function (l) { return [l.kecamatan, l.desa].filter(Boolean).join(' / ') || '-'; } },
+          { judul: 'Koordinat', nilai: function (l) { return (l.lat !== '' && l.lat != null && l.lng !== '' && l.lng != null) ? l.lat + ', ' + l.lng : 'Belum diisi'; } },
+          { judul: 'Peta publik', nilai: function (l) { return benar(l.publik) ? A.labelStatus('Tampil', 'aman') : A.labelStatus('Tidak tampil', 'netral'); } },
+          { judul: 'Aksi', nilai: function (l) {
+            return el('span', { class: 'sel-aksi baris' }, [
+              el('button', { type: 'button', class: 'tombol-kecil', 'aria-label': 'Ubah ' + (l.nama_lokasi || 'lokasi'), onclick: function () { formLokasi(l); } }, 'Ubah'),
+              el('button', { type: 'button', class: 'tombol-kecil tombol-bahaya', 'aria-label': 'Hapus ' + (l.nama_lokasi || 'lokasi'),
+                onclick: function () {
+                  konfirmasiHapus('Hapus lokasi ini?', 'Lokasi "' + (l.nama_lokasi || l.id) + '" akan dihapus. Lokasi yang masih dipakai aset tidak dapat dihapus.',
+                    'lokasiDelete', l.id, 'Lokasi ' + (l.nama_lokasi || '') + ' dihapus.', muatLokasi);
+                } }, 'Hapus')
+            ]);
+          } }
+        ],
+        baris: d
+      }));
+    }, function (e) {
+      A.keadaan(w, 'galat', e.message, { ulang: muatLokasi });
+    });
+  }
+  $('as-tambah-lokasi').addEventListener('click', function () { formLokasi(null); });
+
+  var PETA_LOKASI = [[/^Nama lokasi/i, 'nama_lokasi'], [/^Jenis lokasi/i, 'jenis_lokasi'], [/^Kecamatan/i, 'kecamatan'],
+    [/^Lintang/i, 'lat'], [/^Bujur/i, 'lng']];
+
+  function koordinat(t) { return t === '' ? '' : Number(String(t).replace(',', '.')); }
+
+  function formLokasi(l) {
+    var baru = !l;
+    l = l || { jenis_lokasi: (k().JENIS_LOKASI || [])[0], publik: true };
+    var isi = [
+      el('div', { class: 'kisi-isian' }, [
+        field('Nama lokasi', el('input', { type: 'text', name: 'nama_lokasi', maxlength: '150', autocomplete: 'off' }), null, true),
+        field('Jenis lokasi', pilihan('jenis_lokasi', k().JENIS_LOKASI || []), null, true),
+        field('Kecamatan', pilihan('kecamatan', k().KECAMATAN || [], undefined, 'Pilih kecamatan')),
+        field('Desa', el('input', { type: 'text', name: 'desa', autocomplete: 'off' })),
+        field('Lintang (lat)', el('input', { type: 'text', name: 'lat', inputmode: 'decimal', autocomplete: 'off' }), 'Angka desimal, misalnya -3,4135.'),
+        field('Bujur (lng)', el('input', { type: 'text', name: 'lng', inputmode: 'decimal', autocomplete: 'off' }), 'Angka desimal, misalnya 114,8490.')
+      ]),
+      field('Alamat', el('textarea', { name: 'alamat', rows: '2' })),
+      centang('Publik', el('input', { type: 'checkbox', name: 'publik' }), 'Tampil di peta publik')
+    ];
+    var ctx = bukaDialog(baru ? 'Tambah lokasi' : 'Ubah lokasi', isi, baru ? 'Simpan lokasi' : 'Simpan perubahan', function (c) {
+      c.f.bersihGalat();
+      var v = c.f.bacaNilai();
+      var g = {};
+      if (!v.nama_lokasi) g.nama_lokasi = 'Nama lokasi wajib diisi.';
+      var lat = koordinat(v.lat), lng = koordinat(v.lng);
+      if (lat === '' && lng !== '') g.lat = 'Lintang wajib diisi bila bujur diisi.';
+      else if (lat !== '' && !(lat >= -4.5 && lat <= -1)) g.lat = 'Lintang harus angka antara -4,5 dan -1,0 (wilayah Kalimantan Selatan).';
+      if (lng === '' && lat !== '') g.lng = 'Bujur wajib diisi bila lintang diisi.';
+      else if (lng !== '' && !(lng >= 114 && lng <= 117)) g.lng = 'Bujur harus angka antara 114,0 dan 117,0 (wilayah Kalimantan Selatan).';
+      if (Object.keys(g).length) { c.f.tampilGalat(g); return; }
+      if (!baru) v.id = l.id;
+      return A.panggil('lokasiSave', v).then(function (r) {
+        if (r && r.ok === false && r.galat) { c.f.tampilGalat(r.galat); return; }
+        if (baru) c.fokusSetelah = $('as-tambah-lokasi');
+        hasilSimpan(c, 'Lokasi ' + v.nama_lokasi + (baru ? ' ditambahkan.' : ' diperbarui.'), muatLokasi)();
+      }, tampilkanGalatServer(c, PETA_LOKASI));
+    });
+    var nilai = {};
+    Object.keys(l).forEach(function (x) { nilai[x] = l[x]; });
+    nilai.publik = benar(l.publik);
+    ctx.f.isi(nilai);
+  }
+
+  // ================= PAKET =================
+  function asetUntukPaket() {
+    if (cacheAsetSemua) return Promise.resolve(cacheAsetSemua);
+    return A.panggil('asetList', {}).then(function (d) { cacheAsetSemua = Array.isArray(d) ? d : []; return cacheAsetSemua; });
+  }
+
+  function muatPaket() {
+    var w = $('as-daftar-paket');
+    A.keadaan(w, 'memuat', 'Memuat daftar paket...');
+    A.panggil('paketList').then(function (d) {
+      d = Array.isArray(d) ? d : [];
+      if (!d.length) {
+        A.keadaan(w, 'kosong', 'Belum ada paket. Paket menggabungkan beberapa barang yang biasa dipinjam bersama, misalnya pompa dan selangnya.',
+          { aksi: function () { formPaket(null); }, labelAksi: 'Tambah paket' });
+        return;
+      }
+      A.kosongkan(w);
+      w.appendChild(A.tabel({
+        keterangan: 'Daftar paket peralatan',
+        kolom: [
+          { judul: 'Nama paket', kepalaBaris: true, nilai: 'nama_paket' },
+          { judul: 'Kategori', nilai: 'kategori' },
+          { judul: 'Status', nilai: function (p) { return benar(p.aktif) ? A.labelStatus('Aktif', 'aman') : A.labelStatus('Nonaktif', 'netral'); } },
+          { judul: 'Isi paket', nilai: function (p) {
+            var it = Array.isArray(p.items) ? p.items : [];
+            if (!it.length) return 'Belum berisi barang';
+            return el('ul', { class: 'as-isi-paket' }, it.map(function (x) {
+              return el('li', null, A.angka(x.jumlah) + ' ' + (x.satuan || 'unit') + ' ' + (x.nama_barang || x.aset_id));
+            }));
+          } },
+          { judul: 'Aksi', nilai: function (p) {
+            return el('span', { class: 'sel-aksi baris' }, [
+              el('button', { type: 'button', class: 'tombol-kecil', 'aria-label': 'Ubah ' + (p.nama_paket || 'paket'), onclick: function () { formPaket(p); } }, 'Ubah'),
+              el('button', { type: 'button', class: 'tombol-kecil tombol-bahaya', 'aria-label': 'Hapus ' + (p.nama_paket || 'paket'),
+                onclick: function () {
+                  konfirmasiHapus('Hapus paket ini?', 'Paket "' + (p.nama_paket || p.id) + '" akan dihapus. Barang di dalamnya tetap ada di daftar aset.',
+                    'paketDelete', p.id, 'Paket ' + (p.nama_paket || '') + ' dihapus.', muatPaket);
+                } }, 'Hapus')
+            ]);
+          } }
+        ],
+        baris: d
+      }));
+    }, function (e) {
+      A.keadaan(w, 'galat', e.message, { ulang: muatPaket });
+    });
+  }
+  $('as-tambah-paket').addEventListener('click', function () { formPaket(null); });
+
+  function formPaket(p) {
+    asetUntukPaket().then(function (aset) {
+      if (!aset.length) {
+        A.umumkan('Belum ada aset untuk dimasukkan ke paket. Tambahkan aset lebih dulu.', 'awas');
+        return;
+      }
+      tampilFormPaket(p, aset);
+    }, function (e) {
+      A.umumkan('Daftar aset tidak dapat dimuat, jadi formulir paket belum bisa dibuka. ' + e.message, 'galat');
+    });
+  }
+
+  function tampilFormPaket(p, aset) {
+    var baru = !p;
+    p = p || { kategori: (k().KATEGORI_ASET || [])[0], aktif: true, items: [] };
+    var daftarOpsi = aset.map(function (a) {
+      return { v: String(a.id), t: a.nama_barang + (a.nama_lokasi ? ' (' + a.nama_lokasi + ')' : '') + (a.kode_barang ? ' ' + a.kode_barang : '') };
+    });
+    var wadahIsi = el('div', { id: idBaru('isi') });
+    var galatIsi = el('p', { class: 'galat-field', id: idBaru('gi'), hidden: true });
+    var legend = el('legend', null, 'Isi paket (wajib, minimal satu barang)');
+    var tambah = el('button', { type: 'button' }, 'Tambah barang');
+
+    function baris() { return Array.prototype.slice.call(wadahIsi.querySelectorAll('.as-isi-baris')); }
+    function segarkan() {
+      var semua = baris();
+      var dipilih = semua.map(function (b) { return b.querySelector('select').value; });
+      semua.forEach(function (b, i) {
+        var s = b.querySelector('select');
+        Array.prototype.forEach.call(s.options, function (o) {
+          o.disabled = !!o.value && o.value !== s.value && dipilih.indexOf(o.value) !== -1;
+        });
+        b.querySelector('label').textContent = 'Barang ' + (i + 1);
+        var hapus = b.querySelector('button');
+        hapus.setAttribute('aria-label', 'Keluarkan barang ' + (i + 1));
+      });
+      tambah.disabled = semua.length >= daftarOpsi.length;
+    }
+    function tambahBaris(item, fokus) {
+      var s = el('select', { id: idBaru('ia') });
+      opsi(s, daftarOpsi, 'Pilih barang', item ? String(item.aset_id) : '');
+      var j = el('input', { type: 'number', min: '1', step: '1', inputmode: 'numeric', id: idBaru('ij'), value: item ? String(item.jumlah) : '1' });
+      var b = el('div', { class: 'as-isi-baris' }, [
+        el('div', { class: 'field' }, [el('label', { for: s.id }, 'Barang'), s]),
+        el('div', { class: 'field' }, [el('label', { for: j.id }, 'Jumlah'), j]),
+        el('button', { type: 'button', class: 'tombol-teks tombol-kecil' }, 'Keluarkan')
+      ]);
+      s.addEventListener('change', function () { segarkan(); galatIsi.hidden = true; s.removeAttribute('aria-invalid'); });
+      j.addEventListener('input', function () { galatIsi.hidden = true; j.removeAttribute('aria-invalid'); });
+      b.querySelector('button').addEventListener('click', function () {
+        var semua = baris();
+        var i = semua.indexOf(b);
+        b.parentNode.removeChild(b);
+        segarkan();
+        var sisa = baris();
+        var tuju = sisa[Math.min(i, sisa.length - 1)];
+        (tuju ? tuju.querySelector('select') : tambah).focus();
+        A.umumkan('Baris barang dikeluarkan dari paket.', 'info');
+      });
+      wadahIsi.appendChild(b);
+      segarkan();
+      if (fokus) s.focus();
+    }
+    tambah.addEventListener('click', function () { tambahBaris(null, true); });
+
+    var isi = [
+      el('div', { class: 'kisi-isian' }, [
+        field('Nama paket', el('input', { type: 'text', name: 'nama_paket', maxlength: '150', autocomplete: 'off' }), null, true),
+        field('Kategori', pilihan('kategori', k().KATEGORI_ASET || []), null, true)
+      ]),
+      field('Deskripsi', el('textarea', { name: 'deskripsi', rows: '2', maxlength: '1000' }), 'Tampil di katalog publik.'),
+      centang('Aktif', el('input', { type: 'checkbox', name: 'aktif' }), 'Paket nonaktif tidak tampil di katalog publik.'),
+      el('fieldset', { 'aria-describedby': galatIsi.id }, [legend, wadahIsi, galatIsi, tambah])
+    ];
+    var ctx = bukaDialog(baru ? 'Tambah paket' : 'Ubah paket', isi, baru ? 'Simpan paket' : 'Simpan perubahan', function (c) {
+      c.f.bersihGalat();
+      galatIsi.hidden = true;
+      var v = c.f.bacaNilai();
+      var g = {};
+      if (!v.nama_paket) g.nama_paket = 'Nama paket wajib diisi.';
+      var items = [];
+      var salahIsi = null, kontrolSalah = null;
+      baris().forEach(function (b, i) {
+        var s = b.querySelector('select'), j = b.querySelector('input');
+        var jumlah = Number(j.value);
+        if (!s.value) { if (!salahIsi) { salahIsi = 'Pilih barang di baris ' + (i + 1) + ', atau keluarkan baris itu.'; kontrolSalah = s; } return; }
+        if (!Number.isInteger(jumlah) || jumlah < 1) { if (!salahIsi) { salahIsi = 'Jumlah di baris ' + (i + 1) + ' harus bilangan bulat, 1 atau lebih.'; kontrolSalah = j; } return; }
+        items.push({ aset_id: s.value, jumlah: jumlah });
+      });
+      if (!salahIsi && !items.length) salahIsi = 'Paket harus berisi minimal satu barang. Pilih Tambah barang.';
+      function tandaiIsi(pesan, kontrol) {
+        galatIsi.textContent = pesan;
+        galatIsi.hidden = false;
+        if (kontrol) { kontrol.setAttribute('aria-invalid', 'true'); kontrol.setAttribute('aria-describedby', galatIsi.id); }
+      }
+      if (Object.keys(g).length) { c.f.tampilGalat(g); if (salahIsi) tandaiIsi(salahIsi, kontrolSalah); return; }
+      if (salahIsi) { tandaiIsi(salahIsi, kontrolSalah); (kontrolSalah || tambah).focus(); A.umumkan(salahIsi, 'galat'); return; }
+      if (!baru) v.id = p.id;
+      return A.panggil('paketSave', v, items).then(function () {
+        if (baru) c.fokusSetelah = $('as-tambah-paket');
+        hasilSimpan(c, 'Paket ' + v.nama_paket + (baru ? ' ditambahkan.' : ' diperbarui.'), muatPaket)();
+      }, function (e) {
+        var m = e && e.message || '';
+        if (/^Nama paket/i.test(m)) c.f.tampilGalat({ nama_paket: m });
+        else if (/^Kategori/i.test(m)) c.f.tampilGalat({ kategori: m });
+        else { tandaiIsi(m, null); tambah.focus(); A.umumkan(m, 'galat'); }
+      });
+    });
+    ctx.f.isi({ nama_paket: p.nama_paket || '', kategori: p.kategori, deskripsi: p.deskripsi || '', aktif: benar(p.aktif) });
+    var awal = Array.isArray(p.items) ? p.items : [];
+    if (awal.length) awal.forEach(function (it) { tambahBaris(it, false); }); else tambahBaris(null, false);
+  }
+
+  A.daftar('aset', {
+    judul: 'Aset',
+    tampil: function (param) {
+      param = param || {};
+      if (param.sub === 'lokasi' || param.sub === 'paket') { pilihSub(param.sub); return; }
+      if (param.cari !== undefined) $('as-f-cari').value = String(param.cari);
+      pilihSub(sub);
+    }
+  });
+});
+</script>

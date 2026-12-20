@@ -1,0 +1,328 @@
+{
+  "contoh": true,
+  "tanggal_data": "2026-12-19",
+  "alamat_portal": "",
+  "status_siaga": "Normal",
+  "titik": [
+    {
+      "nama_lokasi": "Titik contoh Aluh-Aluh 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Aluh-Aluh",
+      "lat": -3.45253,
+      "lng": 114.55752,
+      "total_unit": 1
+    },
+    {
+      "nama_lokasi": "Titik contoh Aluh-Aluh 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Aluh-Aluh",
+      "lat": -3.43902,
+      "lng": 114.52277,
+      "total_unit": 8
+    },
+    {
+      "nama_lokasi": "Titik contoh Aranio 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Aranio",
+      "lat": -3.54199,
+      "lng": 115.15732,
+      "total_unit": 15
+    },
+    {
+      "nama_lokasi": "Titik contoh dengan nama lokasi yang sangat panjang untuk menguji pemotongan label di peta (Aranio)",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Aranio",
+      "lat": -3.5062,
+      "lng": 115.16776,
+      "total_unit": 7
+    },
+    {
+      "nama_lokasi": "Titik contoh Astambul 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Astambul",
+      "lat": -3.3387,
+      "lng": 114.87214,
+      "total_unit": 14
+    },
+    {
+      "nama_lokasi": "Titik contoh Astambul 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Astambul",
+      "lat": -3.34598,
+      "lng": 114.90871,
+      "total_unit": 6
+    },
+    {
+      "nama_lokasi": "Titik contoh Beruntung Baru 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Beruntung Baru",
+      "lat": -3.48619,
+      "lng": 114.60191,
+      "total_unit": 13
+    },
+    {
+      "nama_lokasi": "Titik contoh Beruntung Baru 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Beruntung Baru",
+      "lat": -3.52325,
+      "lng": 114.59786,
+      "total_unit": 5
+    },
+    {
+      "nama_lokasi": "Titik contoh Cintapuri Darussalam 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Cintapuri Darussalam",
+      "lat": -3.17378,
+      "lng": 114.92013,
+      "total_unit": 12
+    },
+    {
+      "nama_lokasi": "Titik contoh nama panjang sekali: lokasi dukungan sementara di tepi jalan desa, dekat sungai, sisi utara (Cintapuri Darussalam)",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Cintapuri Darussalam",
+      "lat": -3.17297,
+      "lng": 114.88286,
+      "total_unit": 4
+    },
+    {
+      "nama_lokasi": "Titik contoh Gambut 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Gambut",
+      "lat": -3.45152,
+      "lng": 114.65762,
+      "total_unit": 11
+    },
+    {
+      "nama_lokasi": "Titik contoh Gambut 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Gambut",
+      "lat": -3.41432,
+      "lng": 114.65518,
+      "total_unit": 3
+    },
+    {
+      "nama_lokasi": "Titik contoh Karang Intan 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Karang Intan",
+      "lat": -3.49594,
+      "lng": 114.95278,
+      "total_unit": 10
+    },
+    {
+      "nama_lokasi": "Titik contoh Karang Intan 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Karang Intan",
+      "lat": -3.48984,
+      "lng": 114.98767,
+      "total_unit": 2
+    },
+    {
+      "nama_lokasi": "Titik contoh Kertak Hanyar 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Kertak Hanyar",
+      "lat": -3.36036,
+      "lng": 114.62486,
+      "total_unit": 9
+    },
+    {
+      "nama_lokasi": "Titik contoh dengan nama yang terus berlanjut tanpa jeda supaya terlihat bagaimana label dipotong rapi (Kertak Hanyar)",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Kertak Hanyar",
+      "lat": -3.39493,
+      "lng": 114.63257,
+      "total_unit": 1
+    },
+    {
+      "nama_lokasi": "Titik contoh Martapura 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Martapura",
+      "lat": -3.40402,
+      "lng": 114.85245,
+      "total_unit": 8
+    },
+    {
+      "nama_lokasi": "Titik contoh Martapura 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Martapura",
+      "lat": -3.41215,
+      "lng": 114.82175,
+      "total_unit": 15
+    },
+    {
+      "nama_lokasi": "Titik contoh Martapura Barat 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Martapura Barat",
+      "lat": -3.35703,
+      "lng": 114.80624,
+      "total_unit": 7
+    },
+    {
+      "nama_lokasi": "Titik contoh Martapura Barat 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Martapura Barat",
+      "lat": -3.32291,
+      "lng": 114.79123,
+      "total_unit": 14
+    },
+    {
+      "nama_lokasi": "Titik contoh Martapura Timur 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Martapura Timur",
+      "lat": -3.39679,
+      "lng": 114.83725,
+      "total_unit": 6
+    },
+    {
+      "nama_lokasi": "Titik contoh lokasi kedua yang namanya juga dibuat sangat panjang untuk uji tata letak label (Martapura Timur)",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Martapura Timur",
+      "lat": -3.37886,
+      "lng": 114.86994,
+      "total_unit": 13
+    },
+    {
+      "nama_lokasi": "Titik contoh Mataraman 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Mataraman",
+      "lat": -3.31477,
+      "lng": 114.96876,
+      "total_unit": 5
+    },
+    {
+      "nama_lokasi": "Titik contoh Mataraman 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Mataraman",
+      "lat": -3.34577,
+      "lng": 114.98947,
+      "total_unit": 12
+    },
+    {
+      "nama_lokasi": "Titik contoh Paramasan 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Paramasan",
+      "lat": -3.0001,
+      "lng": 115.43638,
+      "total_unit": 4
+    },
+    {
+      "nama_lokasi": "Titik contoh Paramasan 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Paramasan",
+      "lat": -3.02343,
+      "lng": 115.40731,
+      "total_unit": 11
+    },
+    {
+      "nama_lokasi": "Titik contoh Pengaron 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Pengaron",
+      "lat": -3.31882,
+      "lng": 115.17201,
+      "total_unit": 3
+    },
+    {
+      "nama_lokasi": "Titik contoh dengan nama lokasi yang sangat panjang untuk menguji pemotongan label di peta (Pengaron)",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Pengaron",
+      "lat": -3.29189,
+      "lng": 115.14623,
+      "total_unit": 10
+    },
+    {
+      "nama_lokasi": "Titik contoh Sambung Makmur 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Sambung Makmur",
+      "lat": -3.2186,
+      "lng": 115.13929,
+      "total_unit": 2
+    },
+    {
+      "nama_lokasi": "Titik contoh Sambung Makmur 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Sambung Makmur",
+      "lat": -3.20749,
+      "lng": 115.15771,
+      "total_unit": 9
+    },
+    {
+      "nama_lokasi": "Titik contoh Simpang Empat 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Simpang Empat",
+      "lat": -3.2471,
+      "lng": 115.04538,
+      "total_unit": 1
+    },
+    {
+      "nama_lokasi": "Titik contoh Simpang Empat 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Simpang Empat",
+      "lat": -3.26397,
+      "lng": 115.05613,
+      "total_unit": 8
+    },
+    {
+      "nama_lokasi": "Titik contoh Sungai Pinang 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Sungai Pinang",
+      "lat": -3.23139,
+      "lng": 115.32092,
+      "total_unit": 15
+    },
+    {
+      "nama_lokasi": "Titik contoh nama panjang sekali: lokasi dukungan sementara di tepi jalan desa, dekat sungai, sisi utara (Sungai Pinang)",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Sungai Pinang",
+      "lat": -3.26327,
+      "lng": 115.30158,
+      "total_unit": 7
+    },
+    {
+      "nama_lokasi": "Titik contoh Sungai Tabuk 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Sungai Tabuk",
+      "lat": -3.30719,
+      "lng": 114.72577,
+      "total_unit": 14
+    },
+    {
+      "nama_lokasi": "Titik contoh Sungai Tabuk 2",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Sungai Tabuk",
+      "lat": -3.2907,
+      "lng": 114.69234,
+      "total_unit": 6
+    },
+    {
+      "nama_lokasi": "Titik contoh Tatah Makmur 1",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Tatah Makmur",
+      "lat": -3.42951,
+      "lng": 114.58187,
+      "total_unit": 13
+    },
+    {
+      "nama_lokasi": "Titik contoh Tatah Makmur 2",
+      "jenis_lokasi": "Kantor",
+      "kecamatan": "Tatah Makmur",
+      "lat": -3.39476,
+      "lng": 114.59538,
+      "total_unit": 5
+    },
+    {
+      "nama_lokasi": "Titik contoh Telaga Bauntung 1",
+      "jenis_lokasi": "Pos Lapangan",
+      "kecamatan": "Telaga Bauntung",
+      "lat": -3.09679,
+      "lng": 115.21103,
+      "total_unit": 12
+    },
+    {
+      "nama_lokasi": "Titik contoh dengan nama yang terus berlanjut tanpa jeda supaya terlihat bagaimana label dipotong rapi (Telaga Bauntung)",
+      "jenis_lokasi": "Titik Dukungan",
+      "kecamatan": "Telaga Bauntung",
+      "lat": -3.10723,
+      "lng": 115.24682,
+      "total_unit": 4
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "sipakat-video",
+  "version": "0.1.0",
+  "description": "Video peta sebaran unit bantuan SIPAKAT (Remotion, MapLibre, medan 3D dari ubin lokal).",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "studio": "remotion studio --no-open",
+    "render:contoh": "remotion render PetaSebaran out/peta-sebaran-contoh.mp4 --props=public/data/titik-contoh.json --scale=0.6666666666666666",
+    "render:contoh:penuh": "remotion render PetaSebaran out/peta-sebaran-contoh-1080p.mp4 --props=public/data/titik-contoh.json",
+    "periksa": "tsc",
+    "test": "node --test src/data/ringkas.test.ts",
+    "still:contoh": "remotion render PetaSebaran out/still --sequence --frames=60 --image-format=png --props=public/data/titik-contoh.json"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "@remotion/zod-types": "4.0.550",
+    "maplibre-gl": "6.22.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.550",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/web": "0.0.166",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  }
+}

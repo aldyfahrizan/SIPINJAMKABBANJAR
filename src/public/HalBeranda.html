@@ -1,0 +1,418 @@
+<!--
+  SIPAKAT portal publik: HalBeranda.html (pemilik: U1). Isi <section data-hal="beranda">.
+  Data: publikAwal() lewat UI.awal, publikDataPeta() lewat UI.panggil. Hanya total unit per titik,
+  tidak pernah jenis barang atau stok. Leaflet 1.9.4 dimuat malas (baru saat halaman ini tampil),
+  dengan SRI. Bila Leaflet gagal, halaman tetap jalan dengan tabel saja.
+-->
+<style>
+  /* Kecamatan: batang mendatar di dalam sel tabel. Warna tinta, bukan aksen (aksen hanya untuk aksi utama). */
+  section[data-hal="beranda"] .bk-batang {
+    display: flex; align-items: center; gap: var(--j2);
+    min-width: 0;
+  }
+  section[data-hal="beranda"] .bk-batang__jalur {
+    flex: 1 1 auto;
+    min-width: 3rem;
+    height: 12px;
+    background: var(--bidang);
+    border: 1px solid var(--garis-kuat);
+  }
+  section[data-hal="beranda"] .bk-batang__isi { display: block; height: 100%; background: var(--tinta); }
+  section[data-hal="beranda"] .bk-batang__angka { flex: none; min-width: 3.5ch; text-align: right; font-weight: 700; }
+  @media (min-width: 40rem) {
+    section[data-hal="beranda"] .bk-kolom-batang { width: 55%; }
+  }
+
+  section[data-hal="beranda"] .bk-skema { list-style: none; padding: 0; margin: 0 0 var(--j3); }
+  section[data-hal="beranda"] .bk-skema li { margin: 0; border-top: 1px solid var(--garis); }
+  section[data-hal="beranda"] .bk-skema li:last-child { border-bottom: 1px solid var(--garis); }
+  section[data-hal="beranda"] .bk-skema a {
+    display: flex; flex-direction: column;
+    min-height: var(--sentuh);
+    padding: var(--j2) 0;
+    text-decoration: none;
+  }
+  section[data-hal="beranda"] .bk-skema a:hover .bk-skema__skema { text-decoration: underline; text-decoration-thickness: 2px; }
+  section[data-hal="beranda"] .bk-skema__siapa { color: var(--tinta-2); font-size: 0.9375rem; }
+  section[data-hal="beranda"] .bk-skema__skema { font-weight: 700; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+
+  section[data-hal="beranda"] .bk-taut-blok { display: inline-flex; align-items: center; min-height: var(--sentuh); font-weight: 600; }
+  /* Tombol zoom Leaflet bawaan 30px: dinaikkan ke target sentuh 44px. */
+  section[data-hal="beranda"] .leaflet-bar a { width: var(--sentuh); height: var(--sentuh); line-height: var(--sentuh); font-size: 1.375rem; }
+  section[data-hal="beranda"] .leaflet-control-attribution a { display: inline-block; padding: 2px 0; }
+
+  section[data-hal="beranda"] .bk-ringkas { font-size: 1.0625rem; }
+  section[data-hal="beranda"] .bk-ringkas .angka { font-weight: 700; }
+
+  /* Wadah peta: tinggi dipesan oleh .peta (Gaya), teks keadaan di tengah sebelum Leaflet siap. */
+  section[data-hal="beranda"] .bk-peta-tunggu {
+    display: flex; align-items: center; justify-content: center;
+    padding: var(--j4);
+    color: var(--tinta-2);
+    text-align: center;
+  }
+
+  /* Penanda peta: kotak tinta berisi angka total unit (bukan ikon), garis kertas agar terpisah dari ubin. */
+  .bk-penanda {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--tinta);
+    color: var(--putih);
+    border: 2px solid var(--kertas);
+    outline: 1px solid var(--tinta);
+    font: 700 0.875rem/1 var(--huruf);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .bk-penanda:hover { background: var(--aksen-gelap); }
+  .bk-penanda:focus-visible { outline: 3px solid var(--aksen); outline-offset: 2px; }
+  .bk-popup { margin: 0; font: 0.9375rem/1.4 var(--huruf); color: var(--tinta); }
+  .bk-popup p { margin: 0; }
+  .bk-popup__nama { font-weight: 700; }
+  .bk-popup__unit { margin-top: var(--j1) !important; font-weight: 700; }
+</style>
+
+<h1>Pinjam peralatan pemadam karhutla dan peralatan kebencanaan lain dari BPBD Kabupaten Banjar.</h1>
+<p class="pengantar">Ajukan permohonan dari ponsel, lalu pantau statusnya dengan kode tiket dan PIN yang Anda terima.</p>
+<div class="baris-tombol">
+  <a class="tombol tombol--utama" href="#/ajukan" id="bk-ajukan">Ajukan peminjaman</a>
+  <a class="tombol tombol--garis" href="#/lacak" id="bk-lacak">Lacak permohonan</a>
+</div>
+
+<div class="bagian lebar-baca">
+  <h2 id="bk-skema-judul">Siapa yang dapat meminjam</h2>
+  <p>Aturan peminjaman bergantung pada instansi atau kelompok Anda. Pilih yang sesuai untuk melihat syaratnya.</p>
+  <ul class="bk-skema" aria-labelledby="bk-skema-judul">
+    <li><a href="#/skema?kategori=PUSAT" data-kategori="PUSAT">
+      <span class="bk-skema__siapa">Instansi pemerintah pusat dan pemerintah daerah lain</span>
+      <span class="bk-skema__skema">Pinjam Pakai</span></a></li>
+    <li><a href="#/skema?kategori=OPD_BANJAR" data-kategori="OPD_BANJAR">
+      <span class="bk-skema__siapa">Perangkat daerah Pemkab Banjar</span>
+      <span class="bk-skema__skema">Penggunaan Sementara</span></a></li>
+    <li><a href="#/skema?kategori=DESA" data-kategori="DESA">
+      <span class="bk-skema__siapa">Pemerintah desa, kelompok masyarakat, dan relawan</span>
+      <span class="bk-skema__skema">Penempatan Dukungan Operasional</span></a></li>
+  </ul>
+  <p><a class="bk-taut-blok" href="#/skema" id="bk-cek-skema">Cek skema untuk instansi Anda</a></p>
+</div>
+
+<div class="bagian">
+  <h2 id="bk-peta-judul">Peta titik dukungan peralatan</h2>
+  <p class="lebar-baca">Peta ini menunjukkan jumlah total unit peralatan di tiap titik, bukan jenis barangnya.</p>
+  <p class="bk-ringkas" id="bk-ringkas" hidden></p>
+  <p class="keterangan" id="bk-siaga" hidden></p>
+  <div id="bk-peta-pesan"></div>
+  <div class="peta" id="bk-peta" role="region" aria-label="Peta titik dukungan peralatan. Rincian yang sama ada di tabel di bawah peta.">
+    <p class="bk-peta-tunggu" id="bk-peta-tunggu">Peta sedang dimuat.</p>
+  </div>
+  <div id="bk-keadaan"></div>
+  <div id="bk-tabel-wadah" hidden>
+    <table class="tabel tabel--tetap" id="bk-tabel-kec">
+      <caption>Total unit per kecamatan, dari yang terbanyak</caption>
+      <thead><tr><th scope="col">Kecamatan</th><th scope="col">Titik</th><th scope="col" class="bk-kolom-batang">Total unit</th></tr></thead>
+      <tbody id="bk-tbody-kec"></tbody>
+    </table>
+    <table class="tabel" id="bk-tabel-titik">
+      <caption>Daftar titik di peta</caption>
+      <thead><tr><th scope="col">Nama lokasi</th><th scope="col">Jenis lokasi</th><th scope="col">Kecamatan</th><th scope="col" class="tabel__angka">Total unit</th></tr></thead>
+      <tbody id="bk-tbody-titik"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+(window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+  'use strict';
+  var LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+  var LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  var SRI_CSS = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+  var SRI_JS = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+  var BATAS_MUAT_MS = 20000;
+  var UMUR_DATA_MS = 5 * 60 * 1000;
+  var PUSAT_BAWAAN = { LAT: -3.4135, LNG: 114.849, ZOOM: 11 };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var el = UI.el;
+  var data = null;          // hasil publikDataPeta terakhir yang sah
+  var waktuData = 0;
+  var sedangMuat = false;
+  var pusat = PUSAT_BAWAAN;
+  var peta = null;          // objek L.Map
+  var lapisan = null;       // L.layerGroup penanda
+  var janjiLeaflet = null;  // Promise pemuatan Leaflet (sekali)
+  var leafletGagal = false;
+
+  function kosongkan(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function angka(n) {
+    var x = Number(n);
+    return isFinite(x) ? Math.round(x).toLocaleString('id-ID') : '0';
+  }
+  function waktuTeks(iso) {
+    var s = String(iso || '');
+    var tgl = UI.tanggal(s.slice(0, 10));
+    var m = /T(\d{2}):(\d{2})/.exec(s);
+    if (!tgl) return '';
+    return m ? tgl + ' pukul ' + m[1] + '.' + m[2] + ' WITA' : tgl;
+  }
+  function titikSah(t) {
+    return t && isFinite(Number(t.lat)) && isFinite(Number(t.lng)) && Number(t.total_unit) > 0;
+  }
+
+  /* ---------- Leaflet: dimuat sekali, hanya saat beranda tampil ---------- */
+  function muatLeaflet() {
+    if (window.L && window.L.map) return Promise.resolve(window.L);
+    if (janjiLeaflet) return janjiLeaflet;
+    janjiLeaflet = new Promise(function (selesai, tolak) {
+      var jam = setTimeout(function () { tolak(new Error('waktu habis')); }, BATAS_MUAT_MS);
+      if (!document.querySelector('link[data-bk-leaflet]')) {
+        var css = document.createElement('link');
+        css.rel = 'stylesheet';
+        css.href = LEAFLET_CSS;
+        css.integrity = SRI_CSS;
+        css.crossOrigin = 'anonymous';
+        css.setAttribute('data-bk-leaflet', '1');
+        document.head.appendChild(css);
+      }
+      var js = document.createElement('script');
+      js.src = LEAFLET_JS;
+      js.integrity = SRI_JS;
+      js.crossOrigin = 'anonymous';
+      js.async = true;
+      js.onload = function () {
+        clearTimeout(jam);
+        if (window.L && window.L.map) selesai(window.L);
+        else tolak(new Error('Leaflet tidak lengkap'));
+      };
+      js.onerror = function () { clearTimeout(jam); tolak(new Error('Leaflet gagal dimuat')); };
+      document.head.appendChild(js);
+    });
+    return janjiLeaflet;
+  }
+
+  function petaGagal() {
+    leafletGagal = true;
+    $('bk-peta').hidden = true;
+    var pesan = $('bk-peta-pesan');
+    kosongkan(pesan);
+    pesan.appendChild(el('div', { class: 'pesan pesan--awas', role: 'status' }, [
+      el('p', { text: 'Peta tidak dapat dimuat di perangkat atau jaringan Anda. Semua titik tetap tercantum di tabel di bawah ini.' })
+    ]));
+  }
+
+  function siapkanPeta(L) {
+    if (peta) return peta;
+    var wadah = $('bk-peta');
+    var tunggu = $('bk-peta-tunggu');
+    if (tunggu && tunggu.parentNode) tunggu.parentNode.removeChild(tunggu);
+    var tenang = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    peta = L.map(wadah, {
+      center: [pusat.LAT, pusat.LNG],
+      zoom: pusat.ZOOM,
+      scrollWheelZoom: false,
+      zoomAnimation: !tenang,
+      fadeAnimation: !tenang,
+      markerZoomAnimation: !tenang
+    });
+    peta.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>');
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Kontributor OpenStreetMap</a>'
+    }).addTo(peta);
+    lapisan = L.layerGroup().addTo(peta);
+    return peta;
+  }
+
+  function isiPopup(t) {
+    return el('div', { class: 'bk-popup' }, [
+      el('p', { class: 'bk-popup__nama', text: t.nama_lokasi || 'Titik tanpa nama' }),
+      el('p', { text: t.jenis_lokasi || '' }),
+      el('p', { text: t.kecamatan ? 'Kecamatan ' + t.kecamatan : '' }),
+      el('p', { class: 'bk-popup__unit', text: angka(t.total_unit) + ' unit' })
+    ]);
+  }
+
+  function gambarPenanda(L) {
+    if (!peta || !lapisan || !data) return;
+    lapisan.clearLayers();
+    var titik = data.titik.filter(titikSah);
+    var batas = [];
+    titik.forEach(function (t) {
+      var teksAngka = angka(t.total_unit);
+      var lebar = Math.max(44, 16 + teksAngka.length * 9);
+      var ikon = L.divIcon({
+        className: 'bk-penanda',
+        html: el('span', { text: teksAngka }),
+        iconSize: [lebar, 32],
+        iconAnchor: [lebar / 2, 16],
+        popupAnchor: [0, -16]
+      });
+      var m = L.marker([Number(t.lat), Number(t.lng)], { icon: ikon, keyboard: true, riseOnHover: true });
+      m.bindPopup(isiPopup(t));
+      m.addTo(lapisan);
+      var node = m.getElement();
+      if (node) {
+        node.setAttribute('aria-label', (t.nama_lokasi || 'Titik') + ', ' +
+          (t.kecamatan ? 'Kecamatan ' + t.kecamatan + ', ' : '') + teksAngka + ' unit. Tekan Enter untuk rincian.');
+        node.removeAttribute('title');
+      }
+      batas.push([Number(t.lat), Number(t.lng)]);
+    });
+    /* Tetap berpusat di titik bawaan; hanya bila ada titik di luar layar, peta melebar mencakup semuanya. */
+    if (batas.length) {
+      var tampak = peta.getBounds();
+      var semuaTampak = batas.every(function (b) { return tampak.contains(b); });
+      if (!semuaTampak) peta.fitBounds(batas, { padding: [24, 24], maxZoom: pusat.ZOOM, animate: false });
+    }
+  }
+
+  function tampilkanPeta() {
+    if (leafletGagal) return;
+    muatLeaflet().then(function (L) {
+      siapkanPeta(L);
+      peta.invalidateSize();
+      gambarPenanda(L);
+    }, function (e) {
+      if (window.console) console.error('[SIPAKAT] beranda: ' + e.message);
+      petaGagal();
+    });
+  }
+
+  /* ---------- Ringkasan dan tabel padanan ---------- */
+  function isiRingkasan() {
+    var r = data.ringkasan || {};
+    var ringkas = $('bk-ringkas');
+    kosongkan(ringkas);
+    ringkas.appendChild(el('span', { class: 'angka', text: angka(r.jumlah_titik) + ' titik' }));
+    ringkas.appendChild(document.createTextNode(', '));
+    ringkas.appendChild(el('span', { class: 'angka', text: angka(r.total_unit) + ' unit' }));
+    var w = waktuTeks(data.diperbarui);
+    if (w) ringkas.appendChild(el('span', { class: 'keterangan', text: '. Diperbarui ' + w + '.' }));
+    ringkas.hidden = false;
+  }
+
+  function isiTabel() {
+    var titik = data.titik.filter(titikSah);
+    var perKec = {};
+    titik.forEach(function (t) {
+      var k = t.kecamatan || 'Tanpa kecamatan';
+      if (!perKec[k]) perKec[k] = { nama: k, titik: 0, unit: 0 };
+      perKec[k].titik += 1;
+      perKec[k].unit += Number(t.total_unit);
+    });
+    var kec = Object.keys(perKec).map(function (k) { return perKec[k]; });
+    kec.sort(function (a, b) { return b.unit - a.unit || a.nama.localeCompare(b.nama, 'id'); });
+    var maks = kec.length ? kec[0].unit : 0;
+
+    var tk = $('bk-tbody-kec');
+    kosongkan(tk);
+    kec.forEach(function (k) {
+      var persen = maks > 0 ? Math.max(2, Math.round(k.unit / maks * 100)) : 0;
+      tk.appendChild(el('tr', null, [
+        el('th', { scope: 'row', 'data-label': 'Kecamatan', text: k.nama }),
+        el('td', { 'data-label': 'Titik', class: 'angka', text: angka(k.titik) }),
+        el('td', { 'data-label': 'Total unit', class: 'bk-kolom-batang' }, el('span', { class: 'bk-batang' }, [
+          el('span', { class: 'bk-batang__jalur', 'aria-hidden': 'true' },
+            el('span', { class: 'bk-batang__isi', style: { width: persen + '%' } })),
+          el('span', { class: 'bk-batang__angka angka', text: angka(k.unit) })
+        ]))
+      ]));
+    });
+
+    var urut = titik.slice().sort(function (a, b) {
+      return String(a.kecamatan).localeCompare(String(b.kecamatan), 'id') ||
+        String(a.nama_lokasi).localeCompare(String(b.nama_lokasi), 'id');
+    });
+    var tt = $('bk-tbody-titik');
+    kosongkan(tt);
+    urut.forEach(function (t) {
+      tt.appendChild(el('tr', null, [
+        el('th', { scope: 'row', 'data-label': 'Nama lokasi', text: t.nama_lokasi || 'Titik tanpa nama' }),
+        el('td', { 'data-label': 'Jenis lokasi', text: t.jenis_lokasi || '' }),
+        el('td', { 'data-label': 'Kecamatan', text: t.kecamatan || '' }),
+        el('td', { 'data-label': 'Total unit', class: 'tabel__angka angka', text: angka(t.total_unit) })
+      ]));
+    });
+    $('bk-tabel-wadah').hidden = !titik.length;
+    return titik.length;
+  }
+
+  function muatData() {
+    if (sedangMuat) return;
+    sedangMuat = true;
+    var keadaan = $('bk-keadaan');
+    if (!data) {
+      $('bk-tabel-wadah').hidden = true;
+      $('bk-ringkas').hidden = true;
+      UI.keadaan(keadaan, 'memuat', 'Memuat titik dukungan peralatan…');
+    }
+    UI.panggil('publikDataPeta').then(function (hasil) {
+      sedangMuat = false;
+      if (!hasil || typeof hasil !== 'object' || !Array.isArray(hasil.titik)) {
+        throw new Error('Data peta yang diterima tidak lengkap. Coba lagi beberapa saat lagi.');
+      }
+      data = hasil;
+      waktuData = Date.now();
+      isiRingkasan();
+      var n = isiTabel();
+      if (n) {
+        UI.keadaan(keadaan, '');
+        UI.umumkan(angka(n) + ' titik dukungan ditampilkan.');
+      } else {
+        UI.keadaan(keadaan, 'kosong', 'Belum ada titik dukungan yang ditampilkan.');
+      }
+      if (peta && window.L) gambarPenanda(window.L);
+    }).catch(function (e) {
+      sedangMuat = false;
+      if (data) return; /* data lama tetap tampil; tidak mengganggu dengan galat pembaruan latar */
+      UI.keadaan(keadaan, 'galat', e && e.message ? 'Titik dukungan belum dapat dimuat. ' + e.message : '', muatData);
+    });
+  }
+
+  function isiSiaga(awal) {
+    var s = awal && typeof awal.status_siaga === 'string' ? awal.status_siaga.trim() : '';
+    var p = $('bk-siaga');
+    kosongkan(p);
+    if (!s) { p.hidden = true; return; }
+    p.appendChild(document.createTextNode('Status siaga karhutla saat ini: '));
+    p.appendChild(el('span', { class: 'label-gudang', 'data-status': s, text: s }));
+    if (s !== 'Normal') {
+      p.appendChild(document.createTextNode(' Sebagian alat pemadam ditahan di gudang sebagai cadangan.'));
+    }
+    p.hidden = false;
+  }
+
+  /* Tombol beranda memakai UI.buka secara langsung (router juga menangani href sebagai cadangan). */
+  function pasangTaut(id, nama, param) {
+    var a = $(id);
+    if (!a) return;
+    a.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      UI.buka(nama, param);
+    });
+  }
+  pasangTaut('bk-ajukan', 'ajukan');
+  pasangTaut('bk-lacak', 'lacak');
+  pasangTaut('bk-cek-skema', 'skema');
+  Array.prototype.forEach.call(document.querySelectorAll('section[data-hal="beranda"] .bk-skema a'), function (a) {
+    a.addEventListener('click', function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      UI.buka('skema', { kategori: a.getAttribute('data-kategori') });
+    });
+  });
+
+  UI.daftar('beranda', {
+    judul: 'Beranda',
+    tampil: function () {
+      UI.awal.then(function (awal) {
+        if (awal && awal.peta && isFinite(Number(awal.peta.LAT)) && isFinite(Number(awal.peta.LNG))) {
+          pusat = { LAT: Number(awal.peta.LAT), LNG: Number(awal.peta.LNG), ZOOM: Number(awal.peta.ZOOM) || PUSAT_BAWAAN.ZOOM };
+        }
+        isiSiaga(awal);
+        tampilkanPeta();
+      });
+      if (!data || Date.now() - waktuData > UMUR_DATA_MS) muatData();
+    }
+  });
+});
+</script>

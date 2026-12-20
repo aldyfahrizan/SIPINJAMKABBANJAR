@@ -1,0 +1,832 @@
+<script>
+/*
+  SIPAKAT portal publik: Skrip.html (pemilik: U0). Mendefinisikan window.SIPAKAT_UI.
+
+  CARA MENDAFTARKAN HALAMAN (wajib pola ini; aman apa pun urutan muat skripnya):
+
+    (window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+      UI.daftar('katalog', {
+        judul: 'Katalog peralatan',
+        tampil: function (param) { ... }   // dipanggil SETIAP kali halaman ditampilkan
+      });
+    });
+
+  ANGGOTA SIPAKAT_UI
+    panggil(namaFungsi, ...arg)  Promise hasil google.script.run. Gagal: Error dengan .message aman untuk
+                                 ditampilkan dan .kode 'SERVER' | 'WAKTU_HABIS' (30 detik) | 'TIDAK_TERSAMBUNG'.
+                                 Saat WAKTU_HABIS permintaan mungkin tetap sampai di server.
+    daftar(nama, {judul, tampil(param)})   nama: beranda | katalog | skema | ajukan | lacak.
+    buka(nama, param)            pindah halaman. param = objek datar, nilainya dijadikan teks, ikut ke
+                                 tampil(param) dan ke alamat (#/lacak?kode=SPK-...). Kunci "pin" tidak
+                                 pernah ditulis ke alamat. Tautan <a href="#/..."> juga ditangani router.
+    awal                         Promise hasil publikAwal(), diambil sekali. Tidak pernah menolak: bila gagal,
+                                 kerangka menampilkan galat dengan "Coba lagi" dan Promise selesai setelah
+                                 berhasil. tampil() baru dipanggil setelah awal berhasil.
+    el(tag, atribut, anak)       membuat elemen dengan aman. atribut: class, text, dataset:{..}, aria-*,
+                                 on<Peristiwa>: fungsi (onclick, onInput, ...), value, hidden, disabled, dst.
+                                 anak: Node | teks | angka | larik campuran (teks menjadi text node).
+                                 href/src berskema berbahaya (javascript:, data: selain gambar) dibuang;
+                                 <a> ke http(s) otomatis target="_blank" rel="noopener noreferrer".
+    teks(node, nilai)            textContent = nilai ('' bila null). Mengembalikan node.
+    tanggal('2026-12-19')        '19 Desember 2026' ('' bila kosong; teks lain dikembalikan apa adanya).
+    hariIni()                    'yyyy-MM-dd' waktu WITA (tambahan di luar kontrak).
+    umumkan(pesan, jenis)        area aria-live global. jenis 'galat' = tegas (assertive), selain itu sopan.
+    keadaan(wadah, jenis, pesan, ulangi)
+                                 mengganti isi wadah. jenis: 'memuat' | 'kosong' | 'galat'; nilai lain atau
+                                 kosong = bersihkan wadah. pesan boleh Error. ulangi (fungsi, opsional)
+                                 menampilkan tombol "Coba lagi" pada 'galat'. Mengembalikan blok yang dibuat.
+    keranjang                    di memori, dipakai bersama Katalog dan Ajukan:
+      ambil()                    [{aset_id, jumlah, nama_barang, satuan}] (salinan)
+      tambah(aset_id, jumlah, info)   menambah jumlah (bawaan 1). info opsional {nama_barang, satuan}.
+                                 Mengembalikan false bila ditolak (jenis barang melebihi batas.item).
+      kurangi(aset_id, jumlah)   mengurangi (bawaan 1); habis = terhapus.
+      atur(aset_id, jumlah, info)     menyetel jumlah persis; 0 = hapus (tambahan di luar kontrak).
+      hapus(aset_id)             menghapus satu barang.
+      kosongkan()                menghapus semua barang (periode tetap).
+      periode                    {mulai, selesai} teks 'yyyy-MM-dd'; boleh disetel per kunci atau sekaligus.
+      pada(fn)                   fn(keranjang) dipanggil tiap ada perubahan; mengembalikan fungsi pelepas.
+    rute()                       {nama, param} halaman kini (tambahan di luar kontrak).
+*/
+(function () {
+  'use strict';
+  if (window.SIPAKAT_UI) return;
+
+  var HALAMAN = ['beranda', 'katalog', 'skema', 'ajukan', 'lacak'];
+  var JUDUL_BAWAAN = {
+    beranda: 'Beranda',
+    katalog: 'Katalog peralatan',
+    skema: 'Cek skema',
+    ajukan: 'Ajukan permohonan',
+    lacak: 'Lacak tiket'
+  };
+  var NAMA_SITUS = 'SIPAKAT BPBD Kabupaten Banjar';
+  var BATAS_TUNGGU_MS = 30000;
+  var SIAGA_AKTIF = ['Siaga Darurat', 'Tanggap Darurat'];
+  var KUNCI_RAHASIA = ['pin'];
+  var PESAN_UMUM = 'Terjadi gangguan di server. Coba lagi beberapa saat lagi.';
+  var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September',
+    'Oktober', 'November', 'Desember'];
+
+  function punya(obj, k) { return Object.prototype.hasOwnProperty.call(obj, k); }
+  function byId(id) { return document.getElementById(id); }
+  function catat() {
+    if (window.console && console.error) console.error.apply(console, arguments);
+  }
+
+  /* ---------- DOM aman ---------- */
+
+  function urlAman(nilai, bolehGambarData) {
+    var s = String(nilai).replace(/[\u0000-\u0020\u007f]+/g, '');
+    var m = /^([a-z][a-z0-9+.\-]*):/i.exec(s);
+    if (!m) return true;
+    var skema = m[1].toLowerCase();
+    if (skema === 'http' || skema === 'https' || skema === 'mailto' || skema === 'tel') return true;
+    return !!bolehGambarData && /^data:image\/(?:png|jpe?g|gif|webp);base64,/i.test(s);
+  }
+
+  function tambahAnak(node, anak) {
+    if (anak === null || anak === undefined || anak === false || anak === true) return;
+    if (Array.isArray(anak)) {
+      for (var i = 0; i < anak.length; i++) tambahAnak(node, anak[i]);
+      return;
+    }
+    if (anak && typeof anak.nodeType === 'number') { node.appendChild(anak); return; }
+    node.appendChild(document.createTextNode(String(anak)));
+  }
+
+  function el(tag, atribut, anak) {
+    var node = document.createElement(tag);
+    var nilaiTunda;
+    var adaNilai = false;
+    var k, v, d;
+    if (atribut) {
+      for (k in atribut) {
+        if (!punya(atribut, k)) continue;
+        v = atribut[k];
+        if (v === null || v === undefined) continue;
+        if (k === 'class' || k === 'className') { node.className = String(v); continue; }
+        if (k === 'text') { node.textContent = String(v); continue; }
+        if (k === 'dataset') {
+          for (d in v) if (punya(v, d) && v[d] !== null && v[d] !== undefined) node.dataset[d] = String(v[d]);
+          continue;
+        }
+        if (/^(?:inner|outer)?html$/i.test(k) || k === 'srcdoc') {
+          catat('[SIPAKAT] el(): atribut "' + k + '" ditolak. Pakai text atau anak.');
+          continue;
+        }
+        if (/^on/i.test(k)) {
+          if (typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+          continue;
+        }
+        if (k.indexOf('aria-') === 0) { node.setAttribute(k, String(v)); continue; }
+        if (v === false) continue;
+        if (k === 'style') {
+          if (typeof v === 'object') for (d in v) if (punya(v, d)) node.style[d] = v[d];
+          continue;
+        }
+        if (k === 'value' && /^(?:INPUT|SELECT|TEXTAREA)$/.test(node.tagName)) {
+          nilaiTunda = v; adaNilai = true;
+          continue;
+        }
+        if (k === 'htmlFor') k = 'for';
+        if (/^(?:href|src|action|formaction|poster|xlink:href)$/i.test(k) &&
+            !urlAman(v, node.tagName === 'IMG' && k.toLowerCase() === 'src')) {
+          continue;
+        }
+        node.setAttribute(k, v === true ? '' : String(v));
+      }
+    }
+    tambahAnak(node, anak);
+    if (adaNilai) {
+      try { node.value = String(nilaiTunda); } catch (e) { /* input berkas menolak nilai */ }
+    }
+    if (node.tagName === 'A' && /^https?:/i.test(node.getAttribute('href') || '') && !node.hasAttribute('target')) {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+    return node;
+  }
+
+  function teks(node, nilai) {
+    if (node) node.textContent = (nilai === null || nilai === undefined) ? '' : String(nilai);
+    return node;
+  }
+
+  function kosongkanNode(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  /* ---------- Tanggal ---------- */
+
+  function tanggal(str) {
+    if (str === null || str === undefined) return '';
+    var s = String(str);
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(s);
+    if (!m) return s;
+    var bulan = +m[2];
+    var hari = +m[3];
+    if (bulan < 1 || bulan > 12 || hari < 1 || hari > 31) return s;
+    return hari + ' ' + BULAN[bulan - 1] + ' ' + m[1];
+  }
+
+  /** Tanggal hari ini di WITA (UTC+8), sama dengan hariIni_() di server. */
+  function hariIni() {
+    return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  }
+
+  /* ---------- Pengumuman aria-live ---------- */
+
+  var jamSiaran = {};
+
+  function wadahSiaran(tegas) {
+    var id = tegas ? 'siaran-tegas' : 'siaran-sopan';
+    var w = byId(id);
+    if (!w) {
+      w = el('div', {
+        id: id, class: 'sr-only',
+        role: tegas ? 'alert' : 'status',
+        'aria-live': tegas ? 'assertive' : 'polite',
+        'aria-atomic': 'true'
+      });
+      document.body.appendChild(w);
+    }
+    return w;
+  }
+
+  function umumkan(pesan, jenis) {
+    var tegas = jenis === 'galat' || jenis === 'tegas' || jenis === 'assertive' || jenis === 'alert';
+    var w = wadahSiaran(tegas);
+    var isi = (pesan === null || pesan === undefined) ? '' : String(pesan && pesan.message ? pesan.message : pesan);
+    var kunci = tegas ? 't' : 's';
+    clearTimeout(jamSiaran[kunci]);
+    w.textContent = '';
+    if (!isi) return;
+    /* Dikosongkan dulu lalu diisi agar pesan yang sama tetap dibacakan ulang. */
+    jamSiaran[kunci] = setTimeout(function () { w.textContent = isi; }, 60);
+  }
+
+  /* ---------- Keadaan: memuat, kosong, galat ---------- */
+
+  function keadaan(wadah, jenis, pesan, ulangi) {
+    if (!wadah) return null;
+    if (wadah._sipakatJam) { clearTimeout(wadah._sipakatJam); wadah._sipakatJam = null; }
+    kosongkanNode(wadah);
+    if (pesan && typeof pesan === 'object' && typeof pesan.message === 'string') pesan = pesan.message;
+    var isi = (pesan === null || pesan === undefined || pesan === '') ? '' : String(pesan);
+    var blok = null;
+
+    if (jenis === 'memuat') {
+      isi = isi || 'Memuat data…';
+      var lanjut = el('p', { class: 'keadaan__lanjut', hidden: true });
+      blok = el('div', { class: 'keadaan keadaan--memuat' }, [
+        el('span', { class: 'keadaan__putar', 'aria-hidden': 'true' }),
+        el('p', { class: 'keadaan__teks', text: isi }),
+        lanjut
+      ]);
+      /* Penanda putar berhenti setelah 5 detik; teks ini menggantikannya di jaringan lambat. */
+      wadah._sipakatJam = setTimeout(function () {
+        if (!blok.parentNode) return;
+        lanjut.textContent = 'Masih memuat. Jaringan mungkin lambat, mohon tunggu.';
+        lanjut.hidden = false;
+        umumkan(lanjut.textContent);
+      }, 5000);
+      umumkan(isi);
+    } else if (jenis === 'kosong') {
+      isi = isi || 'Belum ada data untuk ditampilkan.';
+      blok = el('div', { class: 'keadaan keadaan--kosong' }, [el('p', { class: 'keadaan__teks', text: isi })]);
+      umumkan(isi);
+    } else if (jenis === 'galat') {
+      isi = isi || 'Data tidak dapat dimuat. Periksa sambungan internet Anda, lalu coba lagi.';
+      blok = el('div', { class: 'keadaan keadaan--galat', role: 'alert' }, [
+        el('p', { class: 'keadaan__teks', text: isi })
+      ]);
+      if (typeof ulangi === 'function') {
+        blok.appendChild(el('button', {
+          type: 'button', class: 'tombol', text: 'Coba lagi',
+          onclick: function () {
+            ulangi();
+            /* Tombol ikut terhapus saat wadah diisi ulang; jaga agar fokus tidak jatuh ke awal dokumen. */
+            if (!wadah.contains(document.activeElement)) {
+              if (!wadah.hasAttribute('tabindex')) wadah.setAttribute('tabindex', '-1');
+              try { wadah.focus({ preventScroll: true }); } catch (e) { wadah.focus(); }
+            }
+          }
+        }));
+      }
+    }
+    if (blok) wadah.appendChild(blok);
+    return blok;
+  }
+
+  /* ---------- Panggilan server ---------- */
+
+  function galat(pesan, kode, asli) {
+    var e = new Error(pesan);
+    e.kode = kode;
+    if (asli) e.asli = asli;
+    return e;
+  }
+
+  function pesanAman(err) {
+    var mentah = '';
+    if (typeof err === 'string') mentah = err;
+    else if (err && typeof err.message === 'string') mentah = err.message;
+    var nama = (err && typeof err === 'object' && err.name) ? String(err.name) : 'Error';
+    var teknis = /(?:Type|Reference|Syntax|Range|Script|Eval|URI)Error|Exception|\bat\s+\S+\s*\(|\.gs\b|\bline\s+\d+|is not (?:a function|defined)|Cannot read|undefined|\bnull\b|https?:\/\/|<[a-z!\/]|\bService\b|Authorization|script\.google|[A-Z][a-z]+App\b|[{}]/;
+    if (!mentah || nama !== 'Error' || teknis.test(mentah)) return PESAN_UMUM;
+    mentah = mentah.replace(/^Error:\s*/i, '').trim();
+    if (!mentah || mentah.length > 240) return PESAN_UMUM;
+    return mentah;
+  }
+
+  function panggil(namaFungsi) {
+    var arg = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (selesai, tolak) {
+      var tuntas = false;
+      var jam = null;
+      function akhiri(fn, nilai) {
+        if (tuntas) return;
+        tuntas = true;
+        clearTimeout(jam);
+        fn(nilai);
+      }
+      var run = window.google && window.google.script && window.google.script.run;
+      if (!run) {
+        tolak(galat('Halaman ini tidak tersambung ke server SIPAKAT. Muat ulang halaman, lalu coba lagi.', 'TIDAK_TERSAMBUNG'));
+        return;
+      }
+      jam = setTimeout(function () {
+        akhiri(tolak, galat('Server belum menjawab setelah 30 detik. Periksa sambungan internet Anda, lalu coba lagi.', 'WAKTU_HABIS'));
+      }, BATAS_TUNGGU_MS);
+      try {
+        var pelari = run
+          .withSuccessHandler(function (hasil) { akhiri(selesai, hasil); })
+          .withFailureHandler(function (err) {
+            catat('[SIPAKAT] ' + namaFungsi + ' gagal:', err);
+            akhiri(tolak, galat(pesanAman(err), 'SERVER', err));
+          });
+        if (typeof pelari[namaFungsi] !== 'function') {
+          akhiri(tolak, galat(PESAN_UMUM, 'SERVER'));
+          catat('[SIPAKAT] fungsi server tidak dikenal: ' + namaFungsi);
+          return;
+        }
+        pelari[namaFungsi].apply(pelari, arg);
+      } catch (e) {
+        catat('[SIPAKAT] ' + namaFungsi + ' tidak dapat dipanggil:', e);
+        akhiri(tolak, galat(PESAN_UMUM, 'SERVER', e));
+      }
+    });
+  }
+
+  /* ---------- Keranjang (memori) ---------- */
+
+  var keranjang = (function () {
+    var butir = [];           // [{aset_id, jumlah, nama_barang, satuan}]
+    var pendengar = [];
+    var per = { mulai: '', selesai: '' };
+    var batasJenis = 30;
+    var api = {};
+
+    function kabari() {
+      var daftar = pendengar.slice();
+      for (var i = 0; i < daftar.length; i++) {
+        try { daftar[i](api); } catch (e) { catat('[SIPAKAT] pendengar keranjang gagal:', e); }
+      }
+    }
+    function cari(asetId) {
+      var id = String(asetId);
+      for (var i = 0; i < butir.length; i++) if (butir[i].aset_id === id) return i;
+      return -1;
+    }
+    function bulat(n, bawaan) {
+      var x = Math.floor(Number(n));
+      return isFinite(x) ? x : bawaan;
+    }
+    function lengkapi(b, info) {
+      if (!info) return;
+      if (info.nama_barang !== null && info.nama_barang !== undefined) b.nama_barang = String(info.nama_barang);
+      if (info.satuan !== null && info.satuan !== undefined) b.satuan = String(info.satuan);
+    }
+    function setel(asetId, jumlah, info) {
+      if (asetId === null || asetId === undefined || asetId === '') return false;
+      var i = cari(asetId);
+      var n = Math.min(9999, jumlah);
+      if (n <= 0) {
+        if (i === -1) return false;
+        butir.splice(i, 1);
+        kabari();
+        return true;
+      }
+      if (i === -1) {
+        if (butir.length >= batasJenis) return false;
+        var baru = { aset_id: String(asetId), jumlah: n, nama_barang: '', satuan: '' };
+        lengkapi(baru, info);
+        butir.push(baru);
+      } else {
+        butir[i].jumlah = n;
+        lengkapi(butir[i], info);
+      }
+      kabari();
+      return true;
+    }
+
+    api.ambil = function () {
+      return butir.map(function (b) {
+        return { aset_id: b.aset_id, jumlah: b.jumlah, nama_barang: b.nama_barang, satuan: b.satuan };
+      });
+    };
+    api.tambah = function (asetId, jumlah, info) {
+      var n = bulat(jumlah === undefined || jumlah === null ? 1 : jumlah, 0);
+      if (n <= 0) return false;
+      var i = cari(asetId);
+      return setel(asetId, (i === -1 ? 0 : butir[i].jumlah) + n, info);
+    };
+    api.kurangi = function (asetId, jumlah) {
+      var n = bulat(jumlah === undefined || jumlah === null ? 1 : jumlah, 0);
+      var i = cari(asetId);
+      if (n <= 0 || i === -1) return false;
+      return setel(asetId, butir[i].jumlah - n);
+    };
+    api.atur = function (asetId, jumlah, info) {
+      return setel(asetId, bulat(jumlah, 0), info);
+    };
+    api.hapus = function (asetId) {
+      var i = cari(asetId);
+      if (i === -1) return false;
+      butir.splice(i, 1);
+      kabari();
+      return true;
+    };
+    api.kosongkan = function () {
+      if (!butir.length) return;
+      butir = [];
+      kabari();
+    };
+    api.pada = function (fn) {
+      if (typeof fn !== 'function') return function () {};
+      pendengar.push(fn);
+      return function () {
+        var i = pendengar.indexOf(fn);
+        if (i !== -1) pendengar.splice(i, 1);
+      };
+    };
+
+    var periode = {};
+    function kunciPeriode(nama) {
+      Object.defineProperty(periode, nama, {
+        enumerable: true,
+        get: function () { return per[nama]; },
+        set: function (v) {
+          var s = (v === null || v === undefined) ? '' : String(v);
+          if (s === per[nama]) return;
+          per[nama] = s;
+          kabari();
+        }
+      });
+    }
+    kunciPeriode('mulai');
+    kunciPeriode('selesai');
+    Object.defineProperty(api, 'periode', {
+      enumerable: true,
+      get: function () { return periode; },
+      set: function (v) {
+        var m = v && v.mulai !== null && v.mulai !== undefined ? String(v.mulai) : '';
+        var s = v && v.selesai !== null && v.selesai !== undefined ? String(v.selesai) : '';
+        if (m === per.mulai && s === per.selesai) return;
+        per.mulai = m;
+        per.selesai = s;
+        kabari();
+      }
+    });
+    api._aturBatas = function (n) {
+      var x = bulat(n, 0);
+      if (x > 0) batasJenis = x;
+    };
+    return api;
+  })();
+
+  /* ---------- Router ---------- */
+
+  var terdaftar = {};
+  var kini = null;
+  var routerJalan = false;
+  var ruteTunda = null;
+  var gema = null;
+  var gsRiwayat = (window.google && window.google.script && window.google.script.history) || null;
+  var gsAlamat = (window.google && window.google.script && window.google.script.url) || null;
+  var diBingkai = (function () { try { return window.self !== window.top; } catch (e) { return true; } })();
+
+  function dekode(s) {
+    try { return decodeURIComponent(String(s).replace(/\+/g, ' ')); } catch (e) { return String(s); }
+  }
+
+  function bersihParam(param) {
+    var hasil = {};
+    if (!param || typeof param !== 'object') return hasil;
+    for (var k in param) {
+      if (!punya(param, k)) continue;
+      var v = param[k];
+      if (v === null || v === undefined || typeof v === 'object' || typeof v === 'function') continue;
+      hasil[k] = String(v);
+    }
+    return hasil;
+  }
+
+  function uraiRute(alamat) {
+    var s = String(alamat || '').replace(/^#/, '').replace(/^\/+/, '');
+    var tanya = s.indexOf('?');
+    var nama = (tanya === -1 ? s : s.slice(0, tanya)).replace(/\/+$/, '').toLowerCase();
+    var param = {};
+    if (HALAMAN.indexOf(nama) === -1) return { nama: 'beranda', param: param, dikenal: nama === '' };
+    if (tanya !== -1) {
+      var potong = s.slice(tanya + 1).split('&');
+      for (var i = 0; i < potong.length; i++) {
+        if (!potong[i]) continue;
+        var sama = potong[i].indexOf('=');
+        var k = dekode(sama === -1 ? potong[i] : potong[i].slice(0, sama));
+        if (k) param[k] = sama === -1 ? '' : dekode(potong[i].slice(sama + 1));
+      }
+    }
+    return { nama: nama, param: param, dikenal: true };
+  }
+
+  function susunRute(rute) {
+    var bagian = [];
+    for (var k in rute.param) {
+      if (!punya(rute.param, k) || KUNCI_RAHASIA.indexOf(k.toLowerCase()) !== -1 || rute.param[k] === '') continue;
+      bagian.push(encodeURIComponent(k) + '=' + encodeURIComponent(rute.param[k]));
+    }
+    return '/' + rute.nama + (bagian.length ? '?' + bagian.join('&') : '');
+  }
+
+  function tulisAlamat(rute, ganti) {
+    var jalur = susunRute(rute);
+    if (gsRiwayat) {
+      try {
+        if (ganti) gsRiwayat.replace(null, undefined, jalur);
+        else gsRiwayat.push(null, undefined, jalur);
+      } catch (e) { /* rute tetap hidup di memori */ }
+      return;
+    }
+    try {
+      var hash = '#' + jalur;
+      if (window.location.hash === hash) return;
+      if (ganti && window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', hash);
+      } else {
+        gema = hash;
+        window.location.hash = hash;
+      }
+    } catch (e) {
+      gema = null; /* hash tidak tersedia (bingkai terkunci): rute tetap hidup di memori */
+    }
+  }
+
+  function bagianHalaman(nama) {
+    return document.querySelector('section[data-hal="' + nama + '"]');
+  }
+
+  function fokusKe(node) {
+    if (!node) return;
+    if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
+    try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+  }
+
+  function tampilkan(rute, opsi) {
+    var nama = rute.nama;
+    var bagian = bagianHalaman(nama);
+    if (!bagian) {
+      nama = 'beranda';
+      bagian = bagianHalaman(nama);
+      if (!bagian) return;
+      rute = { nama: nama, param: {} };
+    }
+    var semua = document.querySelectorAll('section[data-hal]');
+    var i;
+    for (i = 0; i < semua.length; i++) semua[i].hidden = semua[i] !== bagian;
+    var taut = document.querySelectorAll('[data-rute]');
+    for (i = 0; i < taut.length; i++) {
+      if (taut[i].getAttribute('data-rute') === nama) taut[i].setAttribute('aria-current', 'page');
+      else taut[i].removeAttribute('aria-current');
+    }
+    kini = { nama: nama, param: bersihParam(rute.param) };
+    var reg = terdaftar[nama];
+    document.title = ((reg && reg.judul) || JUDUL_BAWAAN[nama]) + ' | ' + NAMA_SITUS;
+    jalankanTampil(nama, bagian);
+    if (opsi && opsi.fokus) {
+      window.scrollTo(0, 0);
+      fokusKe(bagian.querySelector('h1') || bagian);
+    }
+  }
+
+  function jalankanTampil(nama, bagian) {
+    var reg = terdaftar[nama];
+    var lama = bagian.querySelector('[data-galat-halaman]');
+    if (lama) lama.parentNode.removeChild(lama);
+    if (!reg || typeof reg.tampil !== 'function') return;
+    try {
+      reg.tampil(bersihParam(kini.param));
+    } catch (e) {
+      catat('[SIPAKAT] tampil("' + nama + '") gagal:', e);
+      var h1 = bagian.querySelector('h1');
+      var pesan = el('div', { class: 'pesan pesan--galat', role: 'alert', dataset: { galatHalaman: '1' } },
+        'Halaman ini tidak dapat ditampilkan sepenuhnya. Muat ulang halaman, lalu coba lagi.');
+      if (h1 && h1.parentNode) h1.parentNode.insertBefore(pesan, h1.nextSibling);
+      else bagian.insertBefore(pesan, bagian.firstChild);
+    }
+  }
+
+  function daftar(nama, halaman) {
+    nama = String(nama || '').toLowerCase();
+    if (HALAMAN.indexOf(nama) === -1) {
+      catat('[SIPAKAT] daftar(): halaman tidak dikenal: ' + nama);
+      return;
+    }
+    terdaftar[nama] = {
+      judul: halaman && halaman.judul ? String(halaman.judul) : '',
+      tampil: halaman && typeof halaman.tampil === 'function' ? halaman.tampil : null
+    };
+    /* Pendaftaran yang datang setelah halaman itu sudah tampil: jalankan sekarang. */
+    if (routerJalan && kini && kini.nama === nama) {
+      var bagian = bagianHalaman(nama);
+      if (terdaftar[nama].judul) document.title = terdaftar[nama].judul + ' | ' + NAMA_SITUS;
+      if (bagian) jalankanTampil(nama, bagian);
+    }
+  }
+
+  function buka(nama, param) {
+    var n = String(nama || '').replace(/^#?\/?/, '').toLowerCase();
+    var rute = { nama: HALAMAN.indexOf(n) === -1 ? 'beranda' : n, param: bersihParam(param) };
+    if (!routerJalan) {
+      /* Data awal belum ada. Halaman tujuan dibuka begitu data tiba; bila pemuatan sebelumnya gagal,
+         klik navigasi sekaligus mencoba memuat ulang (bukan tautan mati). */
+      ruteTunda = rute;
+      if (pernahGagal && !sedangMuat) muatAwal();
+      return;
+    }
+    tampilkan(rute, { fokus: true });
+    tulisAlamat(kini, false);
+  }
+
+  function mulaiRouter(fokusAwal) {
+    if (routerJalan) return;
+    routerJalan = true;
+    var opsiAwal = { fokus: !!fokusAwal };
+
+    if (gsRiwayat) {
+      /* Di dalam bingkai Apps Script: alamat halaman induk diurus google.script.history. */
+      try {
+        gsRiwayat.setChangeHandler(function (e) {
+          var h = e && e.location && e.location.hash ? e.location.hash : '';
+          tampilkan(uraiRute(h), { fokus: true });
+        });
+      } catch (e) { /* tanpa tombol kembali peramban, navigasi tetap jalan */ }
+      if (ruteTunda) { tampilkan(ruteTunda, opsiAwal); ruteTunda = null; return; }
+      var sudah = false;
+      var pertama = function (h) {
+        if (sudah) return;
+        sudah = true;
+        if (kini) return;
+        tampilkan(uraiRute(h), opsiAwal);
+      };
+      var cadangan = setTimeout(function () { pertama(''); }, 1500);
+      try {
+        gsAlamat.getLocation(function (lokasi) {
+          clearTimeout(cadangan);
+          pertama(lokasi && lokasi.hash ? lokasi.hash : '');
+        });
+      } catch (e) {
+        clearTimeout(cadangan);
+        pertama('');
+      }
+      return;
+    }
+
+    window.addEventListener('hashchange', function () {
+      var h = '';
+      try { h = window.location.hash || ''; } catch (e) { return; }
+      if (gema !== null && h === gema) { gema = null; return; }
+      gema = null;
+      if (h !== '' && h !== '#' && h.indexOf('#/') !== 0) return; /* jangkar biasa, bukan rute */
+      var rute = uraiRute(h);
+      tampilkan(rute, { fokus: true });
+      if (!rute.dikenal) tulisAlamat(kini, true);
+    });
+
+    var awalHash = '';
+    try { awalHash = window.location.hash || ''; } catch (e) { awalHash = ''; }
+    var ruteAwal = ruteTunda || uraiRute(awalHash.indexOf('#/') === 0 ? awalHash : '');
+    var perluRapikan = !!ruteTunda || (awalHash.indexOf('#/') === 0 && !ruteAwal.dikenal);
+    ruteTunda = null;
+    tampilkan(ruteAwal, opsiAwal);
+    if (perluRapikan) tulisAlamat(kini, true);
+  }
+
+  /* ---------- Data awal dan kerangka ---------- */
+
+  var selesaikanAwal;
+  var awal = new Promise(function (selesai) { selesaikanAwal = selesai; });
+
+  function setelSiaga(status, keterangan) {
+    var label = byId('status-siaga');
+    var nilai = byId('status-siaga-nilai');
+    var aktif = SIAGA_AKTIF.indexOf(status) !== -1;
+    if (label) label.setAttribute('data-status', status);
+    teks(nilai, status || keterangan);
+    document.documentElement.setAttribute('data-siaga', aktif ? 'aktif' : 'tidak');
+  }
+
+  function terapkanAwal(data) {
+    setelSiaga(typeof data.status_siaga === 'string' ? data.status_siaga.trim() : '', 'belum ditetapkan');
+
+    var kontak = typeof data.kontak_publik === 'string' ? data.kontak_publik.trim() : '';
+    var barisKontak = byId('kaki-kontak');
+    if (barisKontak) {
+      teks(byId('kaki-kontak-nilai'), kontak);
+      barisKontak.hidden = !kontak;
+    }
+
+    var barisVersi = byId('kaki-versi');
+    if (barisVersi) {
+      var versi = (data.versi === null || data.versi === undefined) ? '' : String(data.versi).trim();
+      teks(barisVersi, versi ? 'SIPAKAT versi ' + versi : '');
+      barisVersi.hidden = !versi;
+    }
+
+    var tutup = byId('pemberitahuan-portal');
+    if (tutup) {
+      kosongkanNode(tutup);
+      if (data.portal_aktif === false) {
+        tutup.appendChild(el('div', { class: 'pesan pesan--awas', role: 'status' }, [
+          el('p', { class: 'pesan__judul', text: 'Portal sedang tidak menerima permohonan baru.' }),
+          el('p', { text: kontak
+            ? 'Untuk kebutuhan mendesak, hubungi BPBD Kabupaten Banjar: ' + kontak
+            : 'Untuk kebutuhan mendesak, datang langsung ke kantor BPBD Kabupaten Banjar.' })
+        ]));
+        tutup.hidden = false;
+      } else {
+        tutup.hidden = true;
+      }
+    }
+
+    if (data.batas && data.batas.item) keranjang._aturBatas(data.batas.item);
+  }
+
+  var pernahGagal = false;
+  var sedangMuat = false;
+
+  function muatAwal() {
+    if (sedangMuat || routerJalan) return;
+    sedangMuat = true;
+    var wadah = byId('keadaan-aplikasi');
+    var isi = byId('keadaan-aplikasi-isi') || wadah;
+    var judul = byId('keadaan-aplikasi-judul');
+    if (wadah) wadah.hidden = false;
+    teks(judul, 'Membuka portal');
+    keadaan(isi, 'memuat', 'Memuat data portal…');
+    panggil('publikAwal').then(function (data) {
+      sedangMuat = false;
+      if (!data || typeof data !== 'object') {
+        throw galat('Server mengirim jawaban yang tidak lengkap. Coba lagi beberapa saat lagi.', 'SERVER');
+      }
+      return data;
+    }).then(function (data) {
+      try { terapkanAwal(data); } catch (e) { catat('[SIPAKAT] kerangka gagal menerapkan data awal:', e); }
+      if (isi) keadaan(isi, '');
+      if (wadah) wadah.hidden = true;
+      selesaikanAwal(data);
+      /* Setelah "Coba lagi" berhasil, fokus dipindah ke judul halaman agar tidak hilang bersama tombolnya. */
+      mulaiRouter(pernahGagal);
+    }, function (err) {
+      sedangMuat = false;
+      pernahGagal = true;
+      setelSiaga('', 'belum termuat');
+      teks(judul, 'Portal belum dapat dibuka');
+      keadaan(isi, 'galat', err && err.message ? err.message : PESAN_UMUM, muatAwal);
+    });
+  }
+
+  function pasangPenangan() {
+    document.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0) return;
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+      if (!a) return;
+      var href = a.getAttribute('href') || '';
+      if (href === '#isi') {
+        /* Tautan lewati: pindahkan fokus ke judul halaman kini tanpa mengubah rute. */
+        e.preventDefault();
+        var bagian = kini ? bagianHalaman(kini.nama) : null;
+        fokusKe((bagian && (bagian.querySelector('h1') || bagian)) || byId('isi'));
+        return;
+      }
+      if (href.length > 1 && href.charAt(0) === '#' && href.indexOf('#/') !== 0) {
+        /* Jangkar di halaman yang sama (mis. tautan ringkasan galat ke isian). Ditangani di sini karena
+           <base target="_blank"> akan membukanya di tab baru. */
+        var sasaran = byId(dekode(href.slice(1)));
+        if (!sasaran) return;
+        e.preventDefault();
+        try { sasaran.scrollIntoView({ block: 'center' }); } catch (x) { sasaran.scrollIntoView(); }
+        if (/^(?:INPUT|SELECT|TEXTAREA|BUTTON|A)$/.test(sasaran.tagName) && !sasaran.disabled) {
+          try { sasaran.focus({ preventScroll: true }); } catch (x) { sasaran.focus(); }
+        } else {
+          fokusKe(sasaran);
+        }
+        return;
+      }
+      if (href.indexOf('#/') !== 0) return;
+      if (a.target && a.target !== '_self') return;
+      if ((e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) && !diBingkai && !gsRiwayat) return;
+      e.preventDefault();
+      var rute = uraiRute(href);
+      buka(rute.nama, rute.param);
+    });
+
+    /* Jaring pengaman: formulir tanpa atribut action tidak pernah memuat ulang atau membuka halaman lain,
+       walau penangan submit milik halaman gagal. Isi formulir (termasuk PIN) tidak boleh masuk ke alamat. */
+    document.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (f && f.tagName === 'FORM' && !f.hasAttribute('action')) e.preventDefault();
+    });
+  }
+
+  /* ---------- Antarmuka publik ---------- */
+
+  var UI = {
+    panggil: panggil,
+    daftar: daftar,
+    buka: buka,
+    awal: awal,
+    el: el,
+    teks: teks,
+    tanggal: tanggal,
+    hariIni: hariIni,
+    umumkan: umumkan,
+    keadaan: keadaan,
+    keranjang: keranjang,
+    rute: function () { return kini ? { nama: kini.nama, param: bersihParam(kini.param) } : null; }
+  };
+  window.SIPAKAT_UI = UI;
+
+  function jalankanAntre(fn) {
+    if (typeof fn !== 'function') return;
+    try { fn(UI); } catch (e) { catat('[SIPAKAT] pendaftaran halaman gagal:', e); }
+  }
+  var antre = window.SIPAKAT_ANTRE;
+  window.SIPAKAT_ANTRE = {
+    push: function () {
+      for (var i = 0; i < arguments.length; i++) jalankanAntre(arguments[i]);
+      return 0;
+    }
+  };
+  if (antre && typeof antre.length === 'number') {
+    for (var i = 0; i < antre.length; i++) jalankanAntre(antre[i]);
+  }
+
+  function mulai() {
+    pasangPenangan();
+    muatAwal();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai);
+  else mulai();
+})();
+</script>

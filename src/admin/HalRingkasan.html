@@ -1,0 +1,347 @@
+<div class="kepala-hal">
+  <h2 class="judul-hal">Ringkasan</h2>
+  <div class="baris">
+    <p class="redup kecil" id="rk-waktu" role="status"></p>
+    <button type="button" id="rk-muat-ulang">Muat ulang</button>
+  </div>
+</div>
+<div id="rk-isi" class="tumpuk-lega"></div>
+
+<script>
+(window.SIPAKAT_ADMIN_ANTRE = window.SIPAKAT_ADMIN_ANTRE || []).push(function (A) {
+  'use strict';
+  var el = A.el;
+  var isi = document.getElementById('rk-isi');
+  var waktu = document.getElementById('rk-waktu');
+  var tombolMuat = document.getElementById('rk-muat-ulang');
+  var urutan = 0;
+  var BULAN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  function bukaPermohonan(param) {
+    return function () { A.buka('permohonan', param); };
+  }
+
+  function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
+
+  function persen(bagian, total) {
+    if (!total) return '0%';
+    return Math.max(0, Math.min(100, (100 * bagian) / total)).toFixed(2) + '%';
+  }
+
+  function tombolKode(baris) {
+    var kode = baris.kode_tiket || baris.id || '';
+    return el('button', {
+      type: 'button',
+      class: 'label-gudang label-kode',
+      'aria-label': 'Buka permohonan ' + kode,
+      onclick: bukaPermohonan({ id: baris.id })
+    }, kode);
+  }
+
+  // ---------- Kesiapsiagaan karhutla ----------
+  function batangKomposisi(komp, total) {
+    var bagian = [
+      { kelas: 'seg-gudang', teks: 'Di gudang', nilai: n(komp.di_gudang) },
+      { kelas: 'seg-luar', teks: 'Di luar gudang', nilai: n(komp.di_luar) },
+      { kelas: 'seg-rusak', teks: 'Tidak layak pakai', nilai: n(komp.tidak_layak) }
+    ];
+    return el('div', { class: 'tumpuk-rapat' }, [
+      // Batang hanya gambaran; angkanya ada di daftar di bawahnya.
+      el('div', { class: 'batang-tumpuk', 'aria-hidden': 'true' }, bagian.filter(function (b) { return b.nilai > 0; }).map(function (b) {
+        return el('span', { class: 'batang-seg ' + b.kelas, style: { width: persen(b.nilai, total) } });
+      })),
+      el('dl', { class: 'rincian rincian-sampel' }, bagian.map(function (b) {
+        return [
+          el('dt', null, [el('span', { class: 'sampel ' + b.kelas, 'aria-hidden': 'true' }), b.teks]),
+          el('dd', { class: 'tabular' }, A.angka(b.nilai) + ' unit')
+        ];
+      }))
+    ]);
+  }
+
+  function blokKesiapan(d) {
+    var k = d.kesiapan || {};
+    var statusNormal = (A.konfig.STATUS_SIAGA || [])[0];
+    var siagaAktif = !!k.status_siaga && k.status_siaga !== statusNormal;
+    var total = n(k.total_unit);
+    var anak = [
+      el('h3', { id: 'rk-j-siaga' }, 'Kesiapsiagaan karhutla'),
+      el('div', { class: 'baris-antara' }, [
+        el('p', null, ['Status siaga: ', A.labelStatus(k.status_siaga || statusNormal)]),
+        el('button', {
+          type: 'button', class: 'tombol-teks',
+          onclick: function () { A.buka('pengaturan', { kunci: 'STATUS_SIAGA_KARHUTLA' }); }
+        }, 'Ubah status siaga')
+      ]),
+      el('p', { class: 'redup kecil' }, siagaAktif
+        ? 'Cadangan siaga berlaku: unit cadangan alat kritis wajib tinggal di gudang dan tidak bisa disetujui untuk dipinjam.'
+        : 'Cadangan siaga tidak berlaku pada status ini.')
+    ];
+
+    if (!total) {
+      var kosong = el('div');
+      A.keadaan(kosong, 'kosong',
+        'Belum ada aset yang ditandai kritis karhutla, jadi kesiapsiagaan belum bisa dihitung. ' +
+        'Tandai asetnya di tab Aset. Bila sheet masih kosong, jalankan menu SIPAKAT, Setup awal, lalu impor data aset di tab Pengaturan.',
+        { aksi: function () { A.buka('aset', { kritis_karhutla: true }); }, labelAksi: 'Buka tab Aset' });
+      anak.push(kosong);
+    } else {
+      var siap = n(k.siap);
+      var komp = d.komposisi || {
+        di_gudang: Math.max(0, total - n(k.di_luar) - n(k.tidak_layak)), di_luar: n(k.di_luar), tidak_layak: n(k.tidak_layak)
+      };
+      var dipesan = Math.max(0, n(komp.di_gudang) - siap);
+      anak.push(el('p', { class: 'fokus-angka' }, [
+        el('span', { class: 'angka-besar' }, A.angka(siap)),
+        el('span', null, [' dari ', el('span', { class: 'tabular' }, A.angka(total)), ' unit siap dipakai']),
+        el('span', { class: 'redup' }, ' (' + A.angka(k.persen_siap) + '%)')
+      ]));
+      anak.push(batangKomposisi(komp, total));
+      if (dipesan) {
+        anak.push(el('p', { class: 'redup kecil' },
+          A.angka(dipesan) + ' unit di gudang sudah disetujui untuk peminjaman yang berjalan hari ini dan belum diserahkan, jadi tidak dihitung siap.'));
+      }
+
+      var peringatan = k.peringatan || [];
+      if (peringatan.length) {
+        anak.push(el('div', { class: 'pesan pesan-awas' }, el('div', null, [
+          el('p', { class: 'pesan-jenis' }, 'Perhatian: ' + peringatan.length + ' barang di bawah cadangan siaga'),
+          el('ul', { class: 'daftar-garis kecil' }, peringatan.map(function (p) { return el('li', null, p); }))
+        ])));
+      } else if (siagaAktif) {
+        anak.push(el('p', { class: 'kecil' }, 'Semua alat kritis masih di atas cadangan siaga.'));
+      }
+    }
+    return el('section', {
+      class: 'blok garis-siaga' + (siagaAktif ? ' aktif' : ''), 'aria-labelledby': 'rk-j-siaga'
+    }, anak);
+  }
+
+  // ---------- Antrean kerja ----------
+  function blokAntrean(d) {
+    var S = A.konfig.STATUS || {};
+    var m = d.menunggu || {};
+    var butir = [
+      { status: S.DIAJUKAN, teks: 'Menunggu verifikasi skema', jumlah: m.diajukan, satuan: 'permohonan', param: { status: S.DIAJUKAN } },
+      { status: S.DIVERIFIKASI, teks: 'Menunggu persetujuan', jumlah: m.diverifikasi, satuan: 'permohonan', param: { status: S.DIVERIFIKASI } },
+      { status: S.DISETUJUI, teks: 'Belum diserahkan', jumlah: m.disetujui, satuan: 'permohonan', param: { status: S.DISETUJUI } },
+      { teks: 'Perpanjangan menunggu keputusan', jumlah: d.perpanjangan_menunggu, satuan: 'pengajuan', param: { perpanjangan: 'Diajukan' } },
+      { teks: 'Tindak lanjut barang rusak atau hilang', jumlah: d.tindak_lanjut, satuan: 'peminjaman', param: { tindak_lanjut: 'Perlu' } }
+    ];
+    var total = 0;
+    var daftar = el('ul', { class: 'daftar-polos tumpuk-rapat' }, butir.map(function (b) {
+      var j = n(b.jumlah);
+      total += j;
+      return el('li', null, el('button', { type: 'button', class: 'tombol-baris', onclick: bukaPermohonan(b.param) }, [
+        el('span', null, [b.status ? [A.labelStatus(b.status), ' '] : null, b.teks]),
+        el('span', null, [
+          el('span', { class: 'hitung' }, A.angka(j)),
+          el('span', { class: 'sr' }, ' ' + b.satuan + '. Buka daftarnya.')
+        ])
+      ]));
+    }));
+    return el('section', { class: 'blok', 'aria-labelledby': 'rk-j-antre' }, [
+      el('h3', { id: 'rk-j-antre' }, 'Antrean kerja'),
+      el('p', { class: 'redup kecil' }, total
+        ? 'Pilih baris untuk membuka daftarnya di tab Permohonan.'
+        : 'Tidak ada pekerjaan yang menunggu. Baris di bawah tetap bisa dibuka.'),
+      daftar
+    ]);
+  }
+
+  // ---------- Terlambat dan jatuh tempo ----------
+  function blokTenggat(idJudul, judul, baris, kolomHari, teksKosong, keterangan) {
+    var anak = [el('h3', { id: idJudul }, judul)];
+    if (keterangan) anak.push(el('p', { class: 'redup kecil' }, keterangan));
+    if (!baris.length) {
+      anak.push(el('p', { class: 'blok-bidang' }, teksKosong));
+    } else {
+      anak.push(A.tabel({
+        keterangan: judul,
+        baris: baris,
+        kolom: [
+          { judul: 'Kode tiket', nilai: tombolKode },
+          { judul: 'Instansi', nilai: function (b) { return b.instansi_peminjam || 'Belum diisi'; } },
+          { judul: 'Batas kembali', nilai: function (b) { return A.tanggal(b.tanggal_selesai); } },
+          kolomHari
+        ]
+      }));
+    }
+    return el('section', { 'aria-labelledby': idJudul, class: 'tumpuk-rapat' }, anak);
+  }
+
+  function blokTerlambat(daftar) {
+    return blokTenggat('rk-j-terlambat', 'Terlambat dikembalikan', daftar, {
+      judul: 'Keterlambatan',
+      nilai: function (b) { return A.labelStatus('Terlambat ' + A.angka(b.hari) + ' hari', 'bahaya'); }
+    }, 'Tidak ada peminjaman yang melewati batas kembali.', 'Paling lama terlambat di atas.');
+  }
+
+  function blokJatuhTempo(daftar) {
+    return blokTenggat('rk-j-tempo', 'Segera jatuh tempo', daftar, {
+      judul: 'Sisa waktu',
+      nilai: function (b) {
+        var h = n(b.hari);
+        return h <= 0 ? A.labelStatus('Hari ini', 'awas') : A.angka(h) + ' hari lagi';
+      }
+    }, 'Tidak ada peminjaman yang mendekati batas kembali.',
+    'Rentang hari mengikuti HARI_PENGINGAT di tab Pengaturan.');
+  }
+
+  // ---------- Alat kritis per barang ----------
+  function batangAset(b, skala) {
+    var tersedia = n(b.tersedia);
+    var cadangan = n(b.cadangan);
+    return el('span', { class: 'batang', 'aria-hidden': 'true' }, [
+      el('span', { class: 'batang-isi' + (b.kurang_dari_cadangan ? ' batang-kurang' : ''), style: { width: persen(tersedia, skala) } }),
+      cadangan ? el('span', { class: 'batang-tanda', style: { left: persen(cadangan, skala) } }) : null
+    ]);
+  }
+
+  function blokPerAset(k) {
+    var baris = (k.per_aset || []).slice().sort(function (a, b) {
+      if (!!a.kurang_dari_cadangan !== !!b.kurang_dari_cadangan) return a.kurang_dari_cadangan ? -1 : 1;
+      var selisih = (n(a.tersedia) - n(a.cadangan)) - (n(b.tersedia) - n(b.cadangan));
+      if (selisih) return selisih;
+      return String(a.nama_barang || '').localeCompare(String(b.nama_barang || ''), 'id');
+    });
+    if (!baris.length) return null;
+    var skala = baris.reduce(function (m, b) { return Math.max(m, n(b.jumlah_layak), n(b.cadangan)); }, 0) || 1;
+    var adaCadangan = baris.some(function (b) { return n(b.cadangan) > 0; });
+    return el('section', { 'aria-labelledby': 'rk-j-aset', class: 'tumpuk-rapat' }, [
+      el('h3', { id: 'rk-j-aset' }, 'Alat kritis karhutla per barang'),
+      el('p', { class: 'redup kecil' }, adaCadangan
+        ? 'Batang = unit tersedia di gudang. Garis tegak = cadangan siaga. Barang paling kurang di atas.'
+        : 'Batang = unit tersedia di gudang. Barang dengan unit tersedia paling sedikit di atas.'),
+      (function () {
+        var t = A.tabel({
+          keterangan: 'Alat kritis karhutla per barang',
+          baris: baris,
+          kolom: [
+            { judul: 'Barang', kepalaBaris: true, nilai: function (b) {
+              return el('button', {
+                type: 'button', class: 'tombol-teks tombol-kecil rata-kiri',
+                'aria-label': (b.nama_barang || b.aset_id) + ', buka di tab Aset',
+                onclick: function () { A.buka('aset', { aset_id: b.aset_id, cari: b.nama_barang || '' }); }
+              }, b.nama_barang || b.aset_id);
+            } },
+            { judul: 'Grafik', nilai: function (b) { return batangAset(b, skala); } },
+            { judul: 'Tersedia', angka: true, nilai: function (b) { return A.angka(b.tersedia); } },
+            { judul: 'Cadangan', angka: true, nilai: function (b) { return A.angka(b.cadangan); } },
+            { judul: 'Di luar', angka: true, nilai: function (b) { return A.angka(b.di_luar); } },
+            { judul: 'Layak pakai', angka: true, nilai: function (b) { return A.angka(b.jumlah_layak); } },
+            { judul: 'Keadaan', nilai: function (b) {
+              var tersedia = n(b.tersedia);
+              var cadangan = n(b.cadangan);
+              if (b.kurang_dari_cadangan) {
+                return A.labelStatus('Di bawah cadangan, kurang ' + A.angka(Math.max(0, cadangan - tersedia)), 'bahaya');
+              }
+              if (!tersedia) return A.labelStatus('Kosong di gudang', 'awas');
+              return cadangan ? 'Di atas cadangan' : 'Ada di gudang';
+            } }
+          ]
+        });
+        t.classList.add('tabel-tengah');
+        return t;
+      })()
+    ]);
+  }
+
+  // ---------- Permohonan per bulan dan per skema ----------
+  function labelBulan(b) {
+    var m = /^(\d{4})-(\d{2})$/.exec(String(b || ''));
+    return m ? BULAN_PENDEK[+m[2] - 1] + ' ' + m[1] : String(b || '');
+  }
+
+  function blokPerBulan(daftar) {
+    var anak = [
+      el('h3', { id: 'rk-j-bulan' }, 'Permohonan masuk per bulan'),
+      el('p', { class: 'redup kecil' }, '12 bulan terakhir, semua sumber dan status, dihitung dari tanggal dibuat.')
+    ];
+    var total = daftar.reduce(function (s, b) { return s + n(b.jumlah); }, 0);
+    if (!total) {
+      anak.push(el('p', { class: 'blok-bidang' }, 'Belum ada permohonan dalam 12 bulan terakhir.'));
+    } else {
+      var maks = daftar.reduce(function (m, b) { return Math.max(m, n(b.jumlah)); }, 0) || 1;
+      anak.push(A.tabel({
+        keterangan: 'Permohonan masuk per bulan, 12 bulan terakhir',
+        tumpuk: false,
+        baris: daftar.slice().reverse(),
+        kolom: [
+          { judul: 'Bulan', kepalaBaris: true, nilai: function (b) { return labelBulan(b.bulan); } },
+          { judul: 'Jumlah', angka: true, nilai: function (b) { return A.angka(b.jumlah); } },
+          { judul: 'Grafik', nilai: function (b) {
+            return el('span', { class: 'batang batang-tipis', 'aria-hidden': 'true' },
+              el('span', { class: 'batang-isi', style: { width: persen(n(b.jumlah), maks) } }));
+          } }
+        ]
+      }));
+    }
+    return el('section', { 'aria-labelledby': 'rk-j-bulan', class: 'tumpuk-rapat' }, anak);
+  }
+
+  function blokPerSkema(daftar) {
+    var S = A.konfig.STATUS || {};
+    var total = daftar.reduce(function (s, b) { return s + n(b.berjalan); }, 0);
+    var anak = [
+      el('h3', { id: 'rk-j-skema' }, 'Peminjaman berjalan per skema'),
+      el('p', { class: 'redup kecil' }, 'Peminjaman yang barangnya masih di luar gudang (Diserahkan atau Kembali Sebagian).')
+    ];
+    if (!daftar.length) return null;
+    anak.push(A.tabel({
+      keterangan: 'Peminjaman berjalan per skema',
+      tumpuk: false,
+      baris: daftar,
+      kolom: [
+        { judul: 'Skema', kepalaBaris: true, nilai: 'skema' },
+        { judul: 'Berjalan', angka: true, nilai: function (b) { return A.angka(b.berjalan); } }
+      ]
+    }));
+    if (total) {
+      anak.push(el('div', { class: 'baris' }, [
+        el('button', { type: 'button', onclick: bukaPermohonan({ status: S.DISERAHKAN }) }, 'Buka yang berstatus Diserahkan'),
+        el('button', { type: 'button', onclick: bukaPermohonan({ status: S.KEMBALI_SEBAGIAN }) }, 'Buka yang Kembali Sebagian')
+      ]));
+    } else {
+      anak.push(el('p', { class: 'kecil' }, 'Tidak ada barang yang sedang di luar gudang.'));
+    }
+    return el('section', { 'aria-labelledby': 'rk-j-skema', class: 'tumpuk-rapat' }, anak);
+  }
+
+  function gambar(d) {
+    var k = d.kesiapan || {};
+    A.kosongkan(isi);
+    [
+      el('div', { class: 'kisi-3-2' }, [blokKesiapan(d), blokAntrean(d)]),
+      el('div', { class: 'kisi-2' }, [blokTerlambat(d.terlambat || []), blokJatuhTempo(d.jatuh_tempo || [])]),
+      blokPerAset(k),
+      el('div', { class: 'kisi-3-2' }, [blokPerBulan(d.per_bulan || []), blokPerSkema(d.per_skema || [])])
+    ].forEach(function (node) { if (node) isi.appendChild(node); });
+  }
+
+  function muat() {
+    var ini = urutan += 1;
+    tombolMuat.setAttribute('aria-busy', 'true');
+    A.teks(waktu, '');
+    A.keadaan(isi, 'memuat', 'Memuat ringkasan...');
+    return A.panggil('adminRingkasan').then(function (d) {
+      if (ini !== urutan) return;
+      tombolMuat.removeAttribute('aria-busy');
+      gambar(d || {});
+      var s = new Date();
+      A.teks(waktu, 'Diperbarui pukul ' + ('0' + s.getHours()).slice(-2) + '.' + ('0' + s.getMinutes()).slice(-2));
+    }, function (e) {
+      if (ini !== urutan) return;
+      tombolMuat.removeAttribute('aria-busy');
+      A.keadaan(isi, 'galat', 'Ringkasan belum bisa dimuat. ' + e.message, { ulang: muat });
+    });
+  }
+
+  tombolMuat.addEventListener('click', function () {
+    if (tombolMuat.getAttribute('aria-busy') === 'true') return;
+    muat();
+  });
+
+  A.daftar('ringkasan', { judul: 'Ringkasan', tampil: muat });
+});
+</script>

@@ -1,0 +1,16 @@
+{
+  "contoh": true,
+  "tanggal_data": "2026-12-19",
+  "alamat_portal": "",
+  "status_siaga": "Normal",
+  "titik": [
+    {
+      "nama_lokasi": "Titik contoh Martapura",
+      "jenis_lokasi": "Gudang",
+      "kecamatan": "Martapura",
+      "lat": -3.41302,
+      "lng": 114.84173,
+      "total_unit": 12
+    }
+  ]
+}

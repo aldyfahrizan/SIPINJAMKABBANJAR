@@ -1,0 +1,612 @@
+<script>
+/* =====================================================================================
+   SIPAKAT admin: window.SIPAKAT_ADMIN (pemilik: A0). Dimuat App.html SEBELUM semua Hal*.
+
+   Cara mendaftar dari admin/Hal*.html (aman dipanggil sebelum atau sesudah skrip ini):
+     (window.SIPAKAT_ADMIN_ANTRE = window.SIPAKAT_ADMIN_ANTRE || []).push(function (A) {
+       A.daftar('aset', { judul: 'Aset', tampil: function (param) { ... } });
+     });
+   Nama yang sah = nama tab: 'ringkasan', 'permohonan', 'aset', 'pengaturan'.
+   tampil(param) dipanggil SETIAP kali tab dibuka (klik tab, panah, atau A.buka), setelah
+   adminAwal() selesai, jadi A.konfig selalu terisi di dalam tampil. param selalu objek.
+
+   Antarmuka:
+     A.panggil(namaFungsi, ...arg)  -> Promise hasil server; galat menjadi Error berpesan aman.
+     A.daftar(nama, {judul, tampil(param)})
+     A.buka(nama, param)            pindah tab + panggil tampil(param); fokus pindah ke panel.
+     A.aktif()                      -> nama tab yang sedang terbuka.
+     A.wadah(nama)                  -> <section> panel tab itu.
+     A.konfig                       = adminAwal().konfig (null sebelum siap).
+     A.pengguna, A.urlPortal        = adminAwal().pengguna, .url_portal.
+     A.awal                         Promise hasil adminAwal() (sekali).
+     A.el(tag, atribut, anak)       membuat elemen. atribut: class/className, text/teks (textContent),
+                                    on<Event>: fn, dataset: {..}, style: {..}, for, atribut boolean
+                                    (true = ada, false/null = dilewati), sisanya setAttribute.
+                                    anak: string | angka | Node | array (boleh bersarang). Tanpa innerHTML.
+     A.teks(node, nilai)            textContent aman (null menjadi '').
+     A.kosongkan(node)              menghapus semua anak.
+     A.tanggal('2026-12-19')        -> '19 Desember 2026' ('' bila kosong).
+     A.angka(1234)                  -> '1.234'.
+     A.umumkan(pesan, jenis)        pesan tempel di atas panel + aria-live. jenis: 'info' (bawaan),
+                                    'sukses', 'awas', 'galat'. Pesan kosong menghapus.
+     A.keadaan(wadah, jenis, pesan, opsi)
+                                    mengganti isi wadah dengan blok keadaan. jenis: 'memuat' | 'kosong' |
+                                    'galat'; nilai lain hanya mengosongkan wadah.
+                                    opsi.ulang: fn  -> tombol "Coba lagi" (galat)
+                                    opsi.aksi: fn + opsi.labelAksi -> tombol aksi (kosong)
+     A.dialogKonfirmasi(judul, isi, labelYa, opsi) -> Promise<boolean>
+                                    <dialog> modal; Escape atau "Batal" = false; fokus kembali ke pembuka.
+                                    isi: string | Node | array. opsi.bahaya: true untuk aksi merusak,
+                                    opsi.labelTidak: teks tombol batal.
+     A.formulir(wadah)              -> { bacaNilai(), isi(nilai), tampilGalat(galatPerField), bersihGalat() }
+       bacaNilai()                  -> {name: nilai}: teks dipangkas; type=number -> Number atau '';
+                                    kotak centang tunggal -> boolean; kelompok kotak centang -> array nilai;
+                                    radio -> nilai terpilih atau ''; select multiple -> array.
+                                    Kontrol disabled, type=file, atau tanpa name dilewati.
+       tampilGalat({field: pesan})  menulis pesan di bawah kontrol ber-name itu, aria-invalid +
+                                    aria-describedby, fokus ke isian bergalat pertama, mengumumkan jumlahnya.
+                                    Galat tanpa kontrol yang cocok masuk ringkasan di atas wadah.
+                                    Mengembalikan jumlah galat. Galat hilang saat isian itu diubah.
+     A.labelStatus(teks, jenis)     -> <span class="label-gudang ..."> (jenis opsional: aman|awas|bahaya|netral)
+     A.labelKode(kode)              -> <span class="label-gudang label-kode">
+     A.tabel({keterangan, kolom:[{judul, nilai(baris, i), angka, kepalaBaris}], baris, tumpuk})
+                                    -> <table> lengkap (caption, th scope, label sel untuk layar sempit).
+   ===================================================================================== */
+(function () {
+  'use strict';
+
+  var BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September',
+    'Oktober', 'November', 'Desember'];
+  var PROP_DOM = { value: 1, checked: 1, selected: 1, disabled: 1, hidden: 1, required: 1, readOnly: 1,
+    multiple: 1, indeterminate: 1, open: 1, tabIndex: 1 };
+  var JENIS_PESAN = {
+    info: { kelas: 'pesan-info', awalan: 'Info: ' },
+    sukses: { kelas: 'pesan-sukses', awalan: 'Berhasil: ' },
+    awas: { kelas: 'pesan-awas', awalan: 'Perhatian: ' },
+    galat: { kelas: 'pesan-galat', awalan: 'Galat: ' }
+  };
+  var SINONIM_JENIS = { error: 'galat', gagal: 'galat', bahaya: 'galat', ok: 'sukses', berhasil: 'sukses',
+    success: 'sukses', aman: 'sukses', peringatan: 'awas', warning: 'awas' };
+  var JENIS_STATUS = {
+    aman: ['Selesai', 'Tersedia', 'Baik'],
+    awas: ['Diajukan', 'Diverifikasi', 'Kembali Sebagian', 'Terbatas', 'Rusak Ringan', 'Perlu', 'Siaga Darurat'],
+    bahaya: ['Ditolak', 'Tidak tersedia', 'Rusak Berat', 'Hilang', 'Terlambat', 'Tanggap Darurat']
+  };
+
+  var hal = {};          // nama -> {judul, tampil}
+  var tabs = [];         // [{nama, tombol, panel}]
+  var aktif = null;
+  var siap = false;
+  var tunda = null;      // buka() yang datang sebelum siap
+  var nomor = 0;
+
+  function uid(awalan) { nomor += 1; return awalan + '-' + nomor; }
+
+  // ---------- DOM ----------
+  function tambahAnak(node, anak) {
+    if (anak === null || anak === undefined || anak === false || anak === true) return;
+    if (Array.isArray(anak)) { anak.forEach(function (a) { tambahAnak(node, a); }); return; }
+    if (anak && typeof anak.nodeType === 'number') { node.appendChild(anak); return; }
+    node.appendChild(document.createTextNode(String(anak)));
+  }
+
+  function el(tag, atribut, anak) {
+    var node = document.createElement(tag);
+    if (atribut !== null && atribut !== undefined &&
+        (typeof atribut !== 'object' || Array.isArray(atribut) || typeof atribut.nodeType === 'number')) {
+      anak = [atribut, anak];
+      atribut = null;
+    }
+    Object.keys(atribut || {}).forEach(function (k) {
+      var v = atribut[k];
+      if (v === null || v === undefined || v === false) return;
+      if (k === 'class' || k === 'className' || k === 'kelas') { node.className = String(v); return; }
+      if (k === 'text' || k === 'teks' || k === 'textContent') { node.textContent = String(v); return; }
+      if (k === 'html' || k === 'innerHTML') { console.warn('SIPAKAT_ADMIN.el: innerHTML ditolak, pakai anak/teks.'); return; }
+      if (k === 'for' || k === 'htmlFor') { node.htmlFor = String(v); return; }
+      if (k === 'dataset' || k === 'data') { Object.keys(v).forEach(function (d) { node.dataset[d] = String(v[d]); }); return; }
+      if (k === 'style' && typeof v === 'object') { Object.keys(v).forEach(function (s) { node.style[s] = v[s]; }); return; }
+      if (k === 'on' && typeof v === 'object') { Object.keys(v).forEach(function (e) { node.addEventListener(e, v[e]); }); return; }
+      if (typeof v === 'function') { if (k.slice(0, 2) === 'on') node.addEventListener(k.slice(2).toLowerCase(), v); return; }
+      if (PROP_DOM[k]) { node[k] = v; return; }
+      node.setAttribute(k, v === true ? '' : String(v));
+    });
+    tambahAnak(node, anak);
+    return node;
+  }
+
+  function teks(node, nilai) {
+    if (node) node.textContent = (nilai === null || nilai === undefined) ? '' : String(nilai);
+    return node;
+  }
+
+  function kosongkan(node) {
+    while (node && node.firstChild) node.removeChild(node.firstChild);
+    return node;
+  }
+
+  function tanggal(nilai) {
+    if (!nilai) return '';
+    if (Object.prototype.toString.call(nilai) === '[object Date]') {
+      return nilai.getDate() + ' ' + BULAN[nilai.getMonth()] + ' ' + nilai.getFullYear();
+    }
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(nilai));
+    if (!m || +m[2] < 1 || +m[2] > 12) return String(nilai);
+    return (+m[3]) + ' ' + BULAN[+m[2] - 1] + ' ' + m[1];
+  }
+
+  function angka(n) {
+    var v = Number(n);
+    if (!isFinite(v)) return '0';
+    return String(Math.round(v * 10) / 10).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  // ---------- Server ----------
+  function galatAman(e) {
+    var asli = (e && e.message) ? String(e.message) : String(e || '');
+    var p = asli.split('\n')[0];
+    var teknis = /^(Uncaught\s+)?(TypeError|ReferenceError|SyntaxError|RangeError|InternalError)\b/i.test(p) ||
+      /is not defined|is not a function|Cannot read|Cannot set|Unexpected token|undefined \(reading/i.test(p);
+    for (var i = 0; i < 3; i += 1) p = p.replace(/^\s*(Uncaught\s+)?(ScriptError|Exception|Error)\s*:\s*/i, '');
+    p = p.trim();
+    if (teknis) {
+      console.error('SIPAKAT_ADMIN: galat server', asli);
+      p = 'Terjadi kesalahan di server. Coba lagi. Bila terus terjadi, catat jam kejadian dan hubungi pengelola sistem.';
+    }
+    if (!p) p = 'Server tidak menjawab. Periksa koneksi internet, lalu coba lagi.';
+    if (p.length > 300) p = p.slice(0, 297) + '...';
+    return new Error(p);
+  }
+
+  function panggil(nama) {
+    var arg = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (berhasil, gagal) {
+      var run = window.google && window.google.script && window.google.script.run;
+      if (!run) {
+        gagal(new Error('Panel ini belum terhubung ke server. Buka lewat menu SIPAKAT di Google Sheets.'));
+        return;
+      }
+      try {
+        var r = run.withSuccessHandler(berhasil).withFailureHandler(function (e) { gagal(galatAman(e)); });
+        if (typeof r[nama] !== 'function') {
+          console.error('SIPAKAT_ADMIN: fungsi server tidak ada:', nama);
+          gagal(new Error('Fitur ini belum tersedia di server. Hubungi pengelola sistem.'));
+          return;
+        }
+        r[nama].apply(r, arg);
+      } catch (x) {
+        gagal(galatAman(x));
+      }
+    });
+  }
+
+  // ---------- Pesan dan keadaan ----------
+  function umumkan(pesan, jenis) {
+    var kotak = document.getElementById('adm-pesan');
+    var sopan = document.getElementById('adm-live-sopan');
+    var tegas = document.getElementById('adm-live-tegas');
+    if (!kotak || !sopan || !tegas) { if (pesan) console.log('SIPAKAT_ADMIN:', pesan); return; }
+    jenis = SINONIM_JENIS[jenis] || jenis;
+    var j = JENIS_PESAN[jenis] || JENIS_PESAN.info;
+    kosongkan(kotak);
+    sopan.textContent = '';
+    tegas.textContent = '';
+    if (!pesan) return;
+    var isi = String(pesan);
+    kotak.appendChild(el('div', { class: 'pesan ' + j.kelas }, [
+      el('p', null, [el('span', { class: 'pesan-jenis' }, j.awalan), isi]),
+      el('button', { type: 'button', class: 'tombol-teks tombol-kecil', onclick: function () { umumkan(''); } }, 'Tutup pesan')
+    ]));
+    // Diisi setelah jeda singkat agar pesan yang sama pun dibacakan ulang.
+    window.setTimeout(function () { (j === JENIS_PESAN.galat ? tegas : sopan).textContent = j.awalan + isi; }, 60);
+  }
+
+  function keadaan(wadah, jenis, pesan, opsi) {
+    if (!wadah) return null;
+    opsi = opsi || {};
+    kosongkan(wadah);
+    var node = null;
+    if (jenis === 'memuat') {
+      node = el('div', { class: 'keadaan keadaan-memuat', role: 'status' }, [
+        el('span', { class: 'pemuat', 'aria-hidden': 'true' }),
+        el('p', null, pesan || 'Memuat data...')
+      ]);
+    } else if (jenis === 'kosong') {
+      node = el('div', { class: 'keadaan keadaan-kosong', role: 'status' }, [
+        el('p', null, pesan || 'Belum ada data.'),
+        (typeof opsi.aksi === 'function')
+          ? el('button', { type: 'button', onclick: opsi.aksi }, opsi.labelAksi || 'Tambah data') : null
+      ]);
+    } else if (jenis === 'galat') {
+      node = el('div', { class: 'keadaan keadaan-galat', role: 'alert' }, [
+        el('p', { class: 'keadaan-judul' }, 'Data tidak dapat dimuat.'),
+        el('p', null, pesan || 'Periksa koneksi internet, lalu coba lagi.'),
+        (typeof opsi.ulang === 'function')
+          ? el('button', { type: 'button', onclick: opsi.ulang }, opsi.labelUlang || 'Coba lagi') : null
+      ]);
+    }
+    if (node) wadah.appendChild(node);
+    return node;
+  }
+
+  // ---------- Label gudang dan tabel ----------
+  function labelStatus(nilai, jenis) {
+    var t = (nilai === null || nilai === undefined) ? '' : String(nilai);
+    if (!jenis) {
+      Object.keys(JENIS_STATUS).forEach(function (k) { if (JENIS_STATUS[k].indexOf(t) !== -1) jenis = k; });
+    }
+    return el('span', { class: 'label-gudang' + (jenis && jenis !== 'netral' ? ' label-' + jenis : '') }, t);
+  }
+
+  function labelKode(kode) {
+    return el('span', { class: 'label-gudang label-kode' }, (kode === null || kode === undefined) ? '' : String(kode));
+  }
+
+  function tabel(opsi) {
+    var kolom = opsi.kolom || [];
+    var tumpuk = opsi.tumpuk !== false;
+    var kepala = el('tr', null, kolom.map(function (k) {
+      return el('th', { scope: 'col', class: k.angka ? 'angka' : null }, k.judul);
+    }));
+    var badan = (opsi.baris || []).map(function (b, i) {
+      return el('tr', null, kolom.map(function (k) {
+        var isi = typeof k.nilai === 'function' ? k.nilai(b, i) : b[k.nilai];
+        if (isi === null || isi === undefined) isi = '';
+        return el(k.kepalaBaris ? 'th' : 'td', { scope: k.kepalaBaris ? 'row' : null, class: k.angka ? 'angka' : null }, [
+          tumpuk ? el('span', { class: 'sel-label', 'aria-hidden': 'true' }, k.judul) : null,
+          el('span', null, isi)
+        ]);
+      }));
+    });
+    return el('table', { class: 'tabel' + (tumpuk ? ' tabel-tumpuk' : '') }, [
+      opsi.keterangan ? el('caption', { class: opsi.keteranganTampil ? null : 'sr' }, opsi.keterangan) : null,
+      el('thead', null, kepala),
+      el('tbody', null, badan)
+    ]);
+  }
+
+  // ---------- Dialog konfirmasi ----------
+  function simpulIsi(isi) {
+    if (isi === null || isi === undefined || isi === '') return [];
+    if (Array.isArray(isi)) return isi.map(function (x) { return simpulIsi(x); });
+    if (typeof isi.nodeType === 'number') return [isi];
+    return [el('p', null, String(isi))];
+  }
+
+  function dialogKonfirmasi(judul, isi, labelYa, opsi) {
+    opsi = opsi || {};
+    var pembuka = document.activeElement;
+    return new Promise(function (selesai) {
+      var uji = document.createElement('dialog');
+      if (typeof uji.showModal !== 'function') {
+        selesai(window.confirm(String(judul || '') + (typeof isi === 'string' ? '\n\n' + isi : '')));
+        return;
+      }
+      var idJudul = uid('adm-dlg-judul');
+      var idIsi = uid('adm-dlg-isi');
+      var hasil = false;
+      var batal = el('button', { type: 'button' }, opsi.labelTidak || 'Batal');
+      var ya = el('button', { type: 'button', class: opsi.bahaya ? 'tombol-bahaya' : 'tombol-utama' }, labelYa || 'Ya, lanjutkan');
+      var d = el('dialog', { class: 'dialog', 'aria-labelledby': idJudul, 'aria-describedby': idIsi }, [
+        el('div', { class: 'dialog-kepala' }, el('h2', { id: idJudul, class: 'judul-bagian' }, judul || 'Lanjutkan?')),
+        el('div', { class: 'dialog-isi', id: idIsi }, simpulIsi(isi)),
+        el('div', { class: 'dialog-aksi' }, [batal, ya])
+      ]);
+      batal.addEventListener('click', function () { d.close(); });
+      ya.addEventListener('click', function () { hasil = true; d.close(); });
+      d.addEventListener('close', function () {
+        if (d.parentNode) d.parentNode.removeChild(d);
+        if (pembuka && typeof pembuka.focus === 'function' && document.contains(pembuka)) pembuka.focus();
+        selesai(hasil);
+      });
+      document.body.appendChild(d);
+      d.showModal();
+      batal.focus();
+    });
+  }
+
+  // ---------- Formulir ----------
+  function kontrolBernama(wadah) {
+    return Array.prototype.filter.call(wadah.querySelectorAll('input[name], select[name], textarea[name]'), function (k) {
+      return k.name && k.type !== 'file' && k.type !== 'submit' && k.type !== 'button';
+    });
+  }
+
+  function buatFormulir(wadah) {
+    function cari(nama) {
+      return kontrolBernama(wadah).filter(function (k) { return k.name === nama; });
+    }
+
+    function hapusGalatKontrol(k) {
+      var idG = k.getAttribute('data-id-galat');
+      if (!idG) return;
+      var p = document.getElementById(idG);
+      if (p && p.parentNode) p.parentNode.removeChild(p);
+      var sisa = (k.getAttribute('aria-describedby') || '').split(/\s+/).filter(function (x) { return x && x !== idG; });
+      if (sisa.length) k.setAttribute('aria-describedby', sisa.join(' ')); else k.removeAttribute('aria-describedby');
+      k.removeAttribute('aria-invalid');
+      k.removeAttribute('data-id-galat');
+    }
+
+    function bersihGalat() {
+      Array.prototype.forEach.call(wadah.querySelectorAll('[data-id-galat]'), hapusGalatKontrol);
+      Array.prototype.forEach.call(wadah.querySelectorAll('.galat-ringkas'), function (r) { r.parentNode.removeChild(r); });
+    }
+
+    function bacaNilai() {
+      var hasil = {};
+      var semua = kontrolBernama(wadah).filter(function (k) { return !k.disabled; });
+      semua.forEach(function (k) {
+        var n = k.name;
+        if (k.type === 'checkbox') {
+          var sekelompok = semua.filter(function (x) { return x.name === n && x.type === 'checkbox'; });
+          if (sekelompok.length > 1) {
+            hasil[n] = sekelompok.filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+          } else {
+            hasil[n] = k.checked;
+          }
+        } else if (k.type === 'radio') {
+          if (k.checked) hasil[n] = k.value; else if (!(n in hasil)) hasil[n] = '';
+        } else if (k.tagName === 'SELECT' && k.multiple) {
+          hasil[n] = Array.prototype.filter.call(k.options, function (o) { return o.selected; }).map(function (o) { return o.value; });
+        } else if (k.type === 'number' || k.type === 'range') {
+          var t = String(k.value).trim();
+          hasil[n] = (t === '' || !isFinite(Number(t))) ? '' : Number(t);
+        } else {
+          hasil[n] = String(k.value).trim();
+        }
+      });
+      return hasil;
+    }
+
+    function isi(nilai) {
+      nilai = nilai || {};
+      kontrolBernama(wadah).forEach(function (k) {
+        if (!(k.name in nilai)) return;
+        var v = nilai[k.name];
+        if (k.type === 'checkbox') {
+          k.checked = Array.isArray(v) ? v.map(String).indexOf(k.value) !== -1 : (v === true || String(v).toUpperCase() === 'TRUE');
+        } else if (k.type === 'radio') {
+          k.checked = String(v) === k.value;
+        } else if (k.tagName === 'SELECT' && k.multiple && Array.isArray(v)) {
+          Array.prototype.forEach.call(k.options, function (o) { o.selected = v.map(String).indexOf(o.value) !== -1; });
+        } else {
+          k.value = (v === null || v === undefined) ? '' : String(v);
+        }
+      });
+    }
+
+    function tampilGalat(galat) {
+      bersihGalat();
+      if (typeof galat === 'string') galat = { _umum: galat };
+      galat = galat || {};
+      var lepas = [];
+      var pertama = null;
+      var jumlah = 0;
+      Object.keys(galat).forEach(function (kunci) {
+        var pesan = galat[kunci];
+        if (!pesan) return;
+        jumlah += 1;
+        var daftar = cari(kunci);
+        if (!daftar.length) { lepas.push(String(pesan)); return; }
+        var k = daftar[0];
+        if (!k.id) k.id = uid('adm-isian');
+        var idG = k.id + '-galat';
+        var p = el('p', { class: 'galat-field', id: idG }, String(pesan));
+        var rumah = k.closest('.field, fieldset') || null;
+        if (rumah && wadah.contains(rumah) && rumah !== wadah) rumah.appendChild(p);
+        else k.parentNode.insertBefore(p, k.nextSibling);
+        daftar.forEach(function (x) { x.setAttribute('aria-invalid', 'true'); });
+        var lama = k.getAttribute('aria-describedby');
+        k.setAttribute('aria-describedby', lama ? lama + ' ' + idG : idG);
+        k.setAttribute('data-id-galat', idG);
+        if (!pertama) pertama = k;
+      });
+      var ringkas = null;
+      if (lepas.length) {
+        ringkas = el('div', { class: 'galat-ringkas', role: 'alert', tabindex: '-1' }, [
+          el('p', { class: 'pesan-jenis' }, 'Periksa kembali:'),
+          el('ul', null, lepas.map(function (t) { return el('li', null, t); }))
+        ]);
+        wadah.insertBefore(ringkas, wadah.firstChild);
+      }
+      if (jumlah) {
+        if (pertama) pertama.focus(); else ringkas.focus();
+        umumkan(jumlah + ' isian perlu diperbaiki. Lihat pesan di dekat isian itu.', 'galat');
+      }
+      return jumlah;
+    }
+
+    function saatUbah(e) {
+      var t = e.target;
+      if (!t || !t.name || !t.getAttribute) return;
+      cari(t.name).forEach(function (k) {
+        if (k.getAttribute('data-id-galat')) hapusGalatKontrol(k);
+        k.removeAttribute('aria-invalid');
+      });
+    }
+    wadah.addEventListener('input', saatUbah);
+    wadah.addEventListener('change', saatUbah);
+
+    return { bacaNilai: bacaNilai, isi: isi, tampilGalat: tampilGalat, bersihGalat: bersihGalat };
+  }
+
+  function formulir(wadah) {
+    if (!wadah) throw new Error('SIPAKAT_ADMIN.formulir: wadah tidak ada.');
+    if (!wadah.__sipakatFormulir) wadah.__sipakatFormulir = buatFormulir(wadah);
+    return wadah.__sipakatFormulir;
+  }
+
+  // ---------- Tab ----------
+  function cariTab(nama) {
+    for (var i = 0; i < tabs.length; i += 1) if (tabs[i].nama === nama) return tabs[i];
+    return null;
+  }
+
+  function panggilTampil(t, param) {
+    var h = hal[t.nama];
+    if (!h) {
+      if (!t.panel.firstElementChild) keadaan(t.panel, 'kosong', 'Bagian ini belum tersedia di versi ini.');
+      return;
+    }
+    function gagal(e) {
+      console.error('SIPAKAT_ADMIN: tampil "' + t.nama + '" gagal', e);
+      umumkan('Bagian ' + (h.judul || t.nama) + ' gagal ditampilkan. Tutup panel ini, buka lagi dari menu SIPAKAT, lalu coba lagi.', 'galat');
+    }
+    try {
+      var r = h.tampil(param);
+      if (r && typeof r.then === 'function') r.then(null, gagal);
+    } catch (e) {
+      gagal(e);
+    }
+  }
+
+  function aktifkan(nama, param, dariTab) {
+    param = (param && typeof param === 'object') ? param : {};
+    if (!siap) { tunda = { nama: nama, param: param }; return; }
+    var t = cariTab(nama);
+    if (!t) {
+      console.warn('SIPAKAT_ADMIN.buka: bagian tidak dikenal:', nama);
+      umumkan('Bagian "' + nama + '" tidak ada di panel ini.', 'galat');
+      return;
+    }
+    tabs.forEach(function (x) {
+      var pilih = x === t;
+      x.tombol.setAttribute('aria-selected', pilih ? 'true' : 'false');
+      x.tombol.tabIndex = pilih ? 0 : -1;
+      x.panel.hidden = !pilih;
+    });
+    var pindah = aktif !== nama;
+    aktif = nama;
+    var judul = (hal[nama] && hal[nama].judul) || t.tombol.getAttribute('data-teks') || nama;
+    document.title = judul + ' | Panel admin SIPAKAT';
+    try { window.history.replaceState(null, '', '#/' + nama); } catch (e) { /* iframe Apps Script: abaikan */ }
+    if (dariTab) {
+      if (pindah) umumkan('');
+    } else {
+      t.panel.focus();
+    }
+    panggilTampil(t, param);
+  }
+
+  function buka(nama, param) { aktifkan(nama, param, false); }
+
+  function daftar(nama, def) {
+    if (!nama || !def || typeof def.tampil !== 'function') {
+      console.warn('SIPAKAT_ADMIN.daftar: butuh nama dan {judul, tampil}.', nama);
+      return;
+    }
+    hal[nama] = { judul: def.judul || nama, tampil: def.tampil };
+    if (siap && aktif === nama) { var t = cariTab(nama); if (t) panggilTampil(t, {}); }
+  }
+
+  function saatTombolTab(e) {
+    var urut = tabs.map(function (x) { return x.tombol; });
+    var i = urut.indexOf(e.target);
+    if (i === -1) return;
+    var tuju = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') tuju = (i + 1) % urut.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') tuju = (i - 1 + urut.length) % urut.length;
+    else if (e.key === 'Home') tuju = 0;
+    else if (e.key === 'End') tuju = urut.length - 1;
+    if (tuju === -1) return;
+    e.preventDefault();
+    urut[tuju].focus();
+    aktifkan(tabs[tuju].nama, {}, true);
+  }
+
+  function pasangTab() {
+    var daftarTab = document.querySelector('[role="tablist"]');
+    if (!daftarTab) return;
+    tabs = Array.prototype.map.call(daftarTab.querySelectorAll('[role="tab"][data-tab]'), function (tombol) {
+      return { nama: tombol.getAttribute('data-tab'), tombol: tombol, panel: document.getElementById(tombol.getAttribute('aria-controls')) };
+    }).filter(function (t) { return t.panel; });
+    tabs.forEach(function (t) {
+      t.tombol.addEventListener('click', function () { aktifkan(t.nama, {}, true); });
+    });
+    daftarTab.addEventListener('keydown', saatTombolTab);
+  }
+
+  function ruteAwal() {
+    var m = /^#\/([a-z-]+)(?:\?(.*))?$/.exec(window.location.hash || '');
+    if (!m || !cariTab(m[1])) return null;
+    var param = {};
+    (m[2] || '').split('&').forEach(function (pasang) {
+      if (!pasang) return;
+      var p = pasang.split('=');
+      try { param[decodeURIComponent(p[0])] = decodeURIComponent((p[1] || '').replace(/\+/g, ' ')); } catch (e) { /* abaikan */ }
+    });
+    return { nama: m[1], param: param };
+  }
+
+  function isiKaki(awal) {
+    var p = document.getElementById('adm-pengguna');
+    if (p) teks(p, awal.pengguna ? 'Masuk sebagai ' + awal.pengguna : '');
+    var a = document.getElementById('adm-portal');
+    var url = String(awal.url_portal || '');
+    if (a && /^(https?:\/\/|\/)/i.test(url)) { a.href = url; a.hidden = false; }
+  }
+
+  var A = {
+    konfig: null,
+    pengguna: '',
+    urlPortal: '',
+    awal: null,
+    panggil: panggil,
+    daftar: daftar,
+    buka: buka,
+    aktif: function () { return aktif; },
+    wadah: function (nama) { var t = cariTab(nama); return t ? t.panel : null; },
+    el: el,
+    teks: teks,
+    kosongkan: kosongkan,
+    tanggal: tanggal,
+    angka: angka,
+    umumkan: umumkan,
+    keadaan: keadaan,
+    dialogKonfirmasi: dialogKonfirmasi,
+    formulir: formulir,
+    labelStatus: labelStatus,
+    labelKode: labelKode,
+    tabel: tabel
+  };
+
+  function mulai() {
+    var wadahAwal = document.getElementById('adm-awal');
+    if (wadahAwal) { wadahAwal.hidden = false; keadaan(wadahAwal, 'memuat', 'Menyiapkan panel admin...'); }
+    A.awal = panggil('adminAwal');
+    A.awal.then(function (awal) {
+      awal = awal || {};
+      A.konfig = awal.konfig || {};
+      A.pengguna = awal.pengguna || '';
+      A.urlPortal = awal.url_portal || '';
+      isiKaki(awal);
+      if (wadahAwal) { kosongkan(wadahAwal); wadahAwal.hidden = true; }
+      siap = true;
+      var tuju = tunda || ruteAwal() || { nama: tabs.length ? tabs[0].nama : 'ringkasan', param: {} };
+      tunda = null;
+      aktifkan(tuju.nama, tuju.param, true);
+    }, function (e) {
+      if (wadahAwal) {
+        keadaan(wadahAwal, 'galat', 'Panel admin belum bisa dibuka. ' + e.message, { ulang: mulai });
+      }
+    });
+  }
+
+  function jalankan(fn) {
+    if (typeof fn !== 'function') return;
+    try { fn(A); } catch (e) { console.error('SIPAKAT_ADMIN: pendaftaran halaman gagal', e); }
+  }
+
+  var antre = window.SIPAKAT_ADMIN_ANTRE;
+  window.SIPAKAT_ADMIN = A;
+  window.SIPAKAT_ADMIN_ANTRE = {
+    push: function () { for (var i = 0; i < arguments.length; i += 1) jalankan(arguments[i]); return 0; }
+  };
+  if (Array.isArray(antre)) antre.forEach(jalankan);
+
+  function siapDom() { pasangTab(); mulai(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', siapDom);
+  else siapDom();
+})();
+</script>

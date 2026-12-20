@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel admin SIPAKAT</title>
+  <base target="_blank">
+  <?!= include_('admin/Gaya') ?>
+  <?!= include_('admin/Skrip') ?>
+</head>
+<body>
+  <header class="kepala">
+    <div class="kulit">
+      <h1><span class="merek">SIPAKAT</span><span class="merek-ket">Panel admin BPBD Kabupaten Banjar</span></h1>
+      <div class="tab-daftar" role="tablist" aria-label="Bagian panel admin">
+        <button type="button" class="tab" role="tab" id="tab-ringkasan" data-tab="ringkasan" data-teks="Ringkasan" aria-controls="hal-ringkasan" aria-selected="true" tabindex="0">Ringkasan</button>
+        <button type="button" class="tab" role="tab" id="tab-permohonan" data-tab="permohonan" data-teks="Permohonan" aria-controls="hal-permohonan" aria-selected="false" tabindex="-1">Permohonan</button>
+        <button type="button" class="tab" role="tab" id="tab-aset" data-tab="aset" data-teks="Aset" aria-controls="hal-aset" aria-selected="false" tabindex="-1">Aset</button>
+        <button type="button" class="tab" role="tab" id="tab-pengaturan" data-tab="pengaturan" data-teks="Pengaturan" aria-controls="hal-pengaturan" aria-selected="false" tabindex="-1">Pengaturan</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="utama kulit" id="adm-utama">
+    <div class="pesan-wadah" id="adm-pesan"></div>
+    <div class="sr" id="adm-live-sopan" role="status" aria-live="polite"></div>
+    <div class="sr" id="adm-live-tegas" role="alert" aria-live="assertive"></div>
+
+    <div id="adm-awal"></div>
+    <noscript>
+      <p class="pesan pesan-galat">Panel admin membutuhkan JavaScript. Aktifkan JavaScript di peramban Anda, lalu buka lagi panel ini.</p>
+    </noscript>
+
+    <section class="panel-tab" id="hal-ringkasan" data-hal="ringkasan" role="tabpanel" aria-labelledby="tab-ringkasan" tabindex="-1" hidden>
+      <?!= include_('admin/HalRingkasan') ?>
+    </section>
+    <section class="panel-tab" id="hal-permohonan" data-hal="permohonan" role="tabpanel" aria-labelledby="tab-permohonan" tabindex="-1" hidden>
+      <?!= include_('admin/HalPermohonan') ?>
+    </section>
+    <section class="panel-tab" id="hal-aset" data-hal="aset" role="tabpanel" aria-labelledby="tab-aset" tabindex="-1" hidden>
+      <?!= include_('admin/HalAset') ?>
+    </section>
+    <section class="panel-tab" id="hal-pengaturan" data-hal="pengaturan" role="tabpanel" aria-labelledby="tab-pengaturan" tabindex="-1" hidden>
+      <?!= include_('admin/HalPengaturan') ?>
+    </section>
+  </main>
+
+  <footer class="kaki">
+    <div class="kulit">
+      <p id="adm-pengguna"></p>
+      <p><a id="adm-portal" target="_blank" rel="noopener" hidden>Buka portal publik (tab baru)</a></p>
+    </div>
+  </footer>
+</body>
+</html>

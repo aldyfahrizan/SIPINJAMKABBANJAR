@@ -1,0 +1,1602 @@
+<!--
+  HalAjukan.html (pemilik: U2). Formulir permohonan peminjaman: satu halaman, enam bagian bernomor.
+  Alasan desain (DESIGN.md, ENERGY 1 / RHYTHM 1 / MOTION 1):
+  - Satu kolom selebar bacaan: diisi di ponsel saat darurat; urutan isian = urutan berkas surat permohonan.
+  - Bagian dipisah garis tinta tebal + judul bernomor (bukan kartu): struktur tanpa dekorasi.
+  - Satu tombol utama (Kirim permohonan). Label gudang hanya untuk skema, ketersediaan, kode tiket, PIN.
+  - Leaflet dimuat hanya saat pemohon menekan "Tandai lokasi di peta": jaringan lapangan lambat tidak
+    menanggung peta yang tidak dipakai. Lintang/bujur selalu bisa diketik (padanan papan ketik dan pembaca layar).
+  - Isian tetap di DOM selama halaman tidak dimuat ulang: pindah ke katalog atau kirim gagal tidak menghapus isian.
+-->
+<style>
+  section[data-hal="ajukan"] .aj-isi { max-width: 44rem; }
+  section[data-hal="ajukan"] .aj-grup {
+    margin-top: var(--jarak-bagian);
+    padding-top: var(--j4);
+    border-top: 2px solid var(--tinta);
+  }
+  section[data-hal="ajukan"] .aj-grup > h2 { margin-bottom: var(--j4); }
+  section[data-hal="ajukan"] .aj-ringkas-langkah { margin: calc(var(--j4) * -1) 0 var(--j4); }
+  section[data-hal="ajukan"] .aj-hitung { margin: 0; text-align: right; }
+  section[data-hal="ajukan"] .aj-hitung[data-dekat="ya"] { color: var(--tinta); font-weight: 700; }
+  section[data-hal="ajukan"] .aj-skema { max-width: var(--lebar-baca); }
+  section[data-hal="ajukan"] .aj-skema h3 { margin-bottom: var(--j2); }
+  section[data-hal="ajukan"] .aj-skema .label-gudang { margin-bottom: var(--j3); }
+  section[data-hal="ajukan"] .aj-dok { margin: 0 0 var(--j3); }
+  section[data-hal="ajukan"] .aj-dok-tahap { margin: var(--j3) 0 var(--j1); font-weight: 700; }
+  section[data-hal="ajukan"] .peta { height: clamp(240px, 45vh, 360px); }
+  section[data-hal="ajukan"] .aj-titik-ganda { margin-top: var(--j3); }
+  section[data-hal="ajukan"] .aj-tabel input { max-width: 8rem; }
+  section[data-hal="ajukan"] .aj-tabel td { vertical-align: middle; }
+  section[data-hal="ajukan"] .aj-pilih {
+    display: grid; grid-template-columns: 1fr; gap: 0 var(--j3);
+    max-width: var(--lebar-baca);
+  }
+  @media (min-width: 40rem) {
+    section[data-hal="ajukan"] .aj-pilih { grid-template-columns: 1fr 8rem auto; align-items: end; }
+    section[data-hal="ajukan"] .aj-pilih .tombol { margin-bottom: var(--j4); }
+  }
+  section[data-hal="ajukan"] .aj-butir-janji { margin: 0 0 var(--j3); }
+  section[data-hal="ajukan"] .aj-kirim { margin-top: var(--jarak-bagian); }
+  section[data-hal="ajukan"] .aj-sukses .label-gudang--besar { font-size: 1.625rem; }
+  section[data-hal="ajukan"] .aj-sandi { display: flex; flex-direction: column; align-items: flex-start; gap: var(--j3); margin: 0 0 var(--j4); }
+  section[data-hal="ajukan"] .aj-sandi p { margin: 0; }
+</style>
+
+<h1>Ajukan permohonan peminjaman</h1>
+
+<div id="aj-awal"></div>
+
+<div id="aj-tutup" hidden>
+  <div class="pesan pesan--awas" role="status">
+    <p class="pesan__judul">Formulir permohonan ditutup sementara.</p>
+    <p id="aj-tutup-kontak">Permohonan yang sudah terkirim tetap dapat dilacak dengan kode tiket dan PIN.</p>
+  </div>
+  <p class="baris-tombol"><a class="tombol" href="#/lacak">Lacak permohonan</a></p>
+</div>
+
+<div class="aj-isi" id="aj-wadah" hidden>
+  <p class="pengantar">Isi enam bagian di bawah ini. Semua isian wajib, kecuali yang bertanda (opsional). Isian tidak hilang bila Anda membuka katalog lalu kembali, selama halaman tidak dimuat ulang.</p>
+
+  <ol class="langkah" id="aj-langkah" aria-label="Kelengkapan formulir">
+    <li class="langkah__butir"><span class="langkah__nama">Peminjam</span><span class="sr-only" data-status-langkah></span></li>
+    <li class="langkah__butir"><span class="langkah__nama">Keperluan</span><span class="sr-only" data-status-langkah></span></li>
+    <li class="langkah__butir"><span class="langkah__nama">Waktu</span><span class="sr-only" data-status-langkah></span></li>
+    <li class="langkah__butir"><span class="langkah__nama">Barang</span><span class="sr-only" data-status-langkah></span></li>
+    <li class="langkah__butir"><span class="langkah__nama">Surat</span><span class="sr-only" data-status-langkah></span></li>
+    <li class="langkah__butir"><span class="langkah__nama">Pernyataan</span><span class="sr-only" data-status-langkah></span></li>
+  </ol>
+  <p class="keterangan aj-ringkas-langkah" id="aj-langkah-ringkas"></p>
+
+  <div class="ringkasan-galat" id="aj-ringkasan" tabindex="-1" role="alert" aria-labelledby="aj-ringkasan-judul" hidden>
+    <h2 class="ringkasan-galat__judul" id="aj-ringkasan-judul"></h2>
+    <ul id="aj-ringkasan-daftar"></ul>
+  </div>
+
+  <form id="aj-form" novalidate>
+    <!-- 1. Peminjam -->
+    <div class="aj-grup" id="aj-g1" role="group" aria-labelledby="aj-g1-judul">
+      <h2 id="aj-g1-judul">1. Peminjam</h2>
+
+      <fieldset class="kelompok" id="aj-kategori" aria-describedby="aj-kategori-petunjuk aj-kategori-galat">
+        <legend>Kategori peminjam</legend>
+        <p class="bidang__petunjuk" id="aj-kategori-petunjuk">Kategori menentukan skema hukum dan dokumen yang diperlukan.</p>
+        <div id="aj-kategori-daftar"></div>
+        <p class="bidang__galat" id="aj-kategori-galat"></p>
+      </fieldset>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-instansi">Nama instansi atau kelompok</label>
+        <p class="bidang__petunjuk" id="aj-instansi-petunjuk">Tulis lengkap, misalnya nama desa beserta kecamatannya.</p>
+        <input id="aj-instansi" name="instansi_peminjam" maxlength="150" autocomplete="organization" aria-describedby="aj-instansi-petunjuk aj-instansi-galat">
+        <p class="bidang__galat" id="aj-instansi-galat"></p>
+      </div>
+
+      <div class="aj-skema" id="aj-skema" aria-live="polite">
+        <p class="keterangan">Pilih kategori dan isi nama instansi untuk melihat skema peminjaman dan dokumen yang diperlukan.</p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-nama">Nama penanggung jawab</label>
+        <input id="aj-nama" name="nama_pj" maxlength="150" autocomplete="name" aria-describedby="aj-nama-galat">
+        <p class="bidang__galat" id="aj-nama-galat"></p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-jabatan">Jabatan penanggung jawab</label>
+        <input id="aj-jabatan" name="jabatan_pj" maxlength="150" autocomplete="organization-title" aria-describedby="aj-jabatan-galat">
+        <p class="bidang__galat" id="aj-jabatan-galat"></p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-nip">NIP penanggung jawab <span class="bidang__opsional">(opsional)</span></label>
+        <p class="bidang__petunjuk" id="aj-nip-petunjuk">Kosongkan bila bukan ASN.</p>
+        <input id="aj-nip" name="nip_pj" inputmode="numeric" maxlength="24" autocomplete="off" aria-describedby="aj-nip-petunjuk aj-nip-galat">
+        <p class="bidang__galat" id="aj-nip-galat"></p>
+      </div>
+
+      <div class="bidang-ganda">
+        <div class="bidang">
+          <label class="bidang__label" for="aj-telepon">Nomor telepon</label>
+          <p class="bidang__petunjuk" id="aj-telepon-petunjuk">Nomor yang aktif selama peminjaman.</p>
+          <input id="aj-telepon" name="telepon" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" aria-describedby="aj-telepon-petunjuk aj-telepon-galat">
+          <p class="bidang__galat" id="aj-telepon-galat"></p>
+        </div>
+        <div class="bidang">
+          <label class="bidang__label" for="aj-email">Email <span class="bidang__opsional">(opsional)</span></label>
+          <p class="bidang__petunjuk" id="aj-email-petunjuk">Untuk kabar perubahan status permohonan.</p>
+          <input id="aj-email" name="email" type="email" inputmode="email" maxlength="150" autocomplete="email" aria-describedby="aj-email-petunjuk aj-email-galat">
+          <p class="bidang__galat" id="aj-email-galat"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Keperluan -->
+    <div class="aj-grup" id="aj-g2" role="group" aria-labelledby="aj-g2-judul">
+      <h2 id="aj-g2-judul">2. Keperluan</h2>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-kejadian">Jenis kejadian</label>
+        <select id="aj-kejadian" name="jenis_kejadian" aria-describedby="aj-kejadian-galat"></select>
+        <p class="bidang__galat" id="aj-kejadian-galat"></p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-keperluan">Keperluan</label>
+        <p class="bidang__petunjuk" id="aj-keperluan-petunjuk">Jelaskan untuk apa barang dipakai, misalnya pemadaman lahan gambut di desa Anda.</p>
+        <textarea id="aj-keperluan" name="keperluan" rows="4" maxlength="1000" aria-describedby="aj-keperluan-petunjuk aj-keperluan-hitung aj-keperluan-galat"></textarea>
+        <p class="keterangan aj-hitung" id="aj-keperluan-hitung"></p>
+        <p class="bidang__galat" id="aj-keperluan-galat"></p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-lokasi">Lokasi penggunaan</label>
+        <p class="bidang__petunjuk" id="aj-lokasi-petunjuk">Nama desa, dusun, atau patokan yang mudah ditemukan petugas.</p>
+        <input id="aj-lokasi" name="lokasi_penggunaan" maxlength="1000" autocomplete="off" aria-describedby="aj-lokasi-petunjuk aj-lokasi-galat">
+        <p class="bidang__galat" id="aj-lokasi-galat"></p>
+      </div>
+
+      <div class="bidang">
+        <label class="bidang__label" for="aj-kecamatan">Kecamatan</label>
+        <select id="aj-kecamatan" name="kecamatan" aria-describedby="aj-kecamatan-galat"></select>
+        <p class="bidang__galat" id="aj-kecamatan-galat"></p>
+      </div>
+
+      <fieldset class="kelompok" id="aj-titik" aria-describedby="aj-titik-petunjuk aj-titik-galat">
+        <legend>Titik lokasi <span class="bidang__opsional">(opsional)</span></legend>
+        <p class="bidang__petunjuk" id="aj-titik-petunjuk">Ketuk peta untuk menandai titik, atau ketik lintang dan bujur. Membantu petugas menemukan lokasi.</p>
+        <div class="baris-tombol">
+          <button type="button" class="tombol" id="aj-peta-buka" aria-expanded="false" aria-controls="aj-peta-wadah">Tandai lokasi di peta</button>
+          <button type="button" class="tombol" id="aj-peta-hapus">Hapus tanda</button>
+        </div>
+        <div id="aj-peta-wadah" hidden>
+          <div id="aj-peta-keadaan"></div>
+          <div class="peta" id="aj-peta" role="region" aria-label="Peta untuk menandai lokasi penggunaan. Titik yang ditandai juga tertulis di isian lintang dan bujur."></div>
+          <p class="baris-tombol"><button type="button" class="tombol" id="aj-peta-tengah">Tandai titik tengah peta</button></p>
+        </div>
+        <p class="keterangan" id="aj-titik-status" aria-live="polite">Belum ada titik yang ditandai.</p>
+        <div class="bidang-ganda aj-titik-ganda">
+          <div class="bidang">
+            <label class="bidang__label" for="aj-lat">Lintang</label>
+            <p class="bidang__petunjuk" id="aj-lat-petunjuk">Contoh: -3.41350</p>
+            <input id="aj-lat" name="lat" inputmode="text" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="aj-lat-petunjuk aj-titik-galat">
+          </div>
+          <div class="bidang">
+            <label class="bidang__label" for="aj-lng">Bujur</label>
+            <p class="bidang__petunjuk" id="aj-lng-petunjuk">Contoh: 114.84900</p>
+            <input id="aj-lng" name="lng" inputmode="text" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="aj-lng-petunjuk aj-titik-galat">
+          </div>
+        </div>
+        <p class="bidang__galat" id="aj-titik-galat"></p>
+      </fieldset>
+    </div>
+
+    <!-- 3. Waktu -->
+    <div class="aj-grup" id="aj-g3" role="group" aria-labelledby="aj-g3-judul">
+      <h2 id="aj-g3-judul">3. Waktu</h2>
+      <div class="bidang-ganda">
+        <div class="bidang">
+          <label class="bidang__label" for="aj-mulai">Tanggal mulai</label>
+          <input id="aj-mulai" name="tanggal_mulai" type="date" aria-describedby="aj-mulai-galat">
+          <p class="bidang__galat" id="aj-mulai-galat"></p>
+        </div>
+        <div class="bidang">
+          <label class="bidang__label" for="aj-selesai">Tanggal selesai</label>
+          <input id="aj-selesai" name="tanggal_selesai" type="date" aria-describedby="aj-lama aj-selesai-galat">
+          <p class="bidang__galat" id="aj-selesai-galat"></p>
+        </div>
+      </div>
+      <p class="tebal" id="aj-lama" aria-live="polite">Lama: pilih kedua tanggal.</p>
+      <div id="aj-batas"></div>
+    </div>
+
+    <!-- 4. Barang -->
+    <div class="aj-grup" id="aj-g4" role="group" aria-labelledby="aj-g4-judul">
+      <h2 id="aj-g4-judul">4. Barang</h2>
+      <div id="aj-barang" tabindex="-1"></div>
+      <p class="bidang__galat" id="aj-barang-galat"></p>
+
+      <h3 id="aj-pilih-judul">Tambah barang</h3>
+      <p class="keterangan" id="aj-pilih-petunjuk">Ketersediaan mengikuti tanggal di bagian 3. Petugas memeriksa stok lagi saat verifikasi.</p>
+      <div id="aj-pilih-keadaan"></div>
+      <div class="aj-pilih" id="aj-pilih-isi" hidden>
+        <div class="bidang">
+          <label class="bidang__label" for="aj-pilih">Barang atau paket</label>
+          <select id="aj-pilih" aria-describedby="aj-pilih-petunjuk aj-pilih-galat"></select>
+        </div>
+        <div class="bidang">
+          <label class="bidang__label" for="aj-pilih-jumlah">Jumlah</label>
+          <input id="aj-pilih-jumlah" inputmode="numeric" maxlength="4" value="1" autocomplete="off" aria-describedby="aj-pilih-galat">
+        </div>
+        <button type="button" class="tombol" id="aj-pilih-tambah">Tambah barang</button>
+      </div>
+      <p class="bidang__galat" id="aj-pilih-galat"></p>
+    </div>
+
+    <!-- 5. Surat permohonan -->
+    <div class="aj-grup" id="aj-g5" role="group" aria-labelledby="aj-g5-judul">
+      <h2 id="aj-g5-judul">5. Surat permohonan</h2>
+      <div class="bidang">
+        <label class="bidang__label" for="aj-berkas">Berkas surat permohonan <span class="bidang__opsional">(opsional)</span></label>
+        <p class="bidang__petunjuk" id="aj-berkas-petunjuk"></p>
+        <input id="aj-berkas" name="berkas" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="aj-berkas-petunjuk aj-berkas-info aj-berkas-galat">
+        <p class="bidang__galat" id="aj-berkas-galat"></p>
+      </div>
+      <div class="baris" id="aj-berkas-pilihan" hidden>
+        <p id="aj-berkas-info" aria-live="polite"></p>
+        <button type="button" class="tombol" id="aj-berkas-hapus">Hapus berkas</button>
+      </div>
+    </div>
+
+    <!-- 6. Pernyataan -->
+    <div class="aj-grup" id="aj-g6" role="group" aria-labelledby="aj-g6-judul">
+      <h2 id="aj-g6-judul">6. Pernyataan</h2>
+      <p>Dengan mengirim permohonan ini, saya menyatakan:</p>
+      <ol class="aj-butir-janji">
+        <li>Data yang saya isi benar.</li>
+        <li>Peralatan hanya dipakai untuk keperluan yang saya tulis dan dikembalikan tepat waktu.</li>
+        <li>Kerusakan atau kehilangan segera saya laporkan ke BPBD Kabupaten Banjar.</li>
+      </ol>
+      <label class="pilihan">
+        <input type="checkbox" id="aj-setuju" name="setuju_ketentuan" aria-describedby="aj-setuju-galat">
+        <span>Saya setuju dengan ketiga pernyataan di atas.</span>
+      </label>
+      <p class="bidang__galat" id="aj-setuju-galat"></p>
+      <p class="keterangan">Data kontak Anda hanya dipakai untuk memproses permohonan ini.</p>
+    </div>
+
+    <div class="jebakan" aria-hidden="true">
+      <label for="aj-situs">Situs web</label>
+      <input id="aj-situs" name="situs_web" tabindex="-1" autocomplete="off">
+    </div>
+
+    <div class="aj-kirim">
+      <div id="aj-kirim-catatan" aria-live="polite"></div>
+      <button type="submit" class="tombol tombol--utama" id="aj-kirim" aria-describedby="aj-kirim-catatan">Kirim permohonan</button>
+    </div>
+  </form>
+</div>
+
+<div class="aj-isi aj-sukses" id="aj-sukses" hidden></div>
+
+<dialog id="aj-dlg-baru" aria-labelledby="aj-dlg-baru-judul">
+  <div class="dialog__kepala"><h2 id="aj-dlg-baru-judul">Ajukan permohonan lain?</h2></div>
+  <div class="dialog__isi">
+    <p>Kode tiket dan PIN di layar ini akan hilang dan PIN tidak dapat ditampilkan lagi. Pastikan keduanya sudah Anda catat atau salin.</p>
+  </div>
+  <div class="dialog__kaki">
+    <button type="button" class="tombol" id="aj-dlg-batal">Kembali ke kode tiket</button>
+    <button type="button" class="tombol tombol--utama" id="aj-dlg-ya">Ya, kosongkan formulir</button>
+  </div>
+</dialog>
+
+<script>
+(window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+  'use strict';
+  var akar = document.querySelector('section[data-hal="ajukan"]');
+  if (!akar) return;
+  var el = UI.el, teks = UI.teks;
+
+  var LEAFLET = {
+    js: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+    jsSri: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=',
+    css: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
+    cssSri: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY='
+  };
+  var MIME_BOLEH = ['application/pdf', 'image/jpeg', 'image/png'];
+  var MIME_EKSTENSI = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+  var TAHAP = [
+    ['sebelum_serah', 'Sebelum barang diserahkan'],
+    ['saat_serah', 'Saat serah terima'],
+    ['saat_kembali', 'Saat pengembalian']
+  ];
+  var NAMA_LANGKAH = ['Peminjam', 'Keperluan', 'Waktu', 'Barang', 'Surat', 'Pernyataan'];
+  var TOKEN_SEGAR_MS = 90 * 60 * 1000;
+  var BATAS_KEPERLUAN = 1000;
+
+  var awal = null;
+  var dibangun = false;
+  var tokenForm = '';
+  var tokenWaktu = 0;
+  var batasItem = 30;
+  var batasByte = 5 * 1024 * 1024;
+  var hariPerSkema = {};
+
+  var skemaKini = null;          // hasil publikCekSkema yang cocok dengan isian kini
+  var kunciSkemaKini = '';
+  var nomorSkema = 0;
+  var jamSkema = null;
+
+  var katalog = null;            // hasil publikKatalog untuk periode kini
+  var infoBarang = {};           // aset_id -> barang katalog
+  var nomorKatalog = 0;
+  var jamKatalog = null;
+  var periodeKatalog = '';
+
+  var berkas = null;             // File terpilih (dibaca base64 hanya saat kirim)
+  var sedangKirim = false;
+  var ubahSendiri = false;
+  var tersentuh = {};
+  var sudahKirim = false;        // setelah kirim pertama, galat ditampilkan langsung saat mengetik
+
+  var peta = null;
+  var penanda = null;
+  var janjiLeaflet = null;
+  var pembukaDialog = null;
+
+  function $(id) { return document.getElementById(id); }
+  function nilai(id) { var n = $(id); return n ? String(n.value || '').trim() : ''; }
+  function kosongkan(node) { while (node && node.firstChild) node.removeChild(node.firstChild); }
+  function kurangiGerak() {
+    try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+  }
+  function angka(n, digit) {
+    try {
+      return Number(n).toLocaleString('id-ID', { minimumFractionDigits: digit || 0, maximumFractionDigits: digit || 0 });
+    } catch (e) { return String(n); }
+  }
+  function ukuran(byte) {
+    if (byte >= 1024 * 1024) return angka(byte / (1024 * 1024), 1) + ' MB';
+    return angka(Math.max(1, Math.round(byte / 1024))) + ' KB';
+  }
+  function fokus(node) {
+    if (!node) return;
+    try { node.focus({ preventScroll: true }); } catch (e) { node.focus(); }
+    try { node.scrollIntoView({ block: 'center' }); } catch (e) { /* abaikan */ }
+  }
+
+  /* ---------- Tanggal ---------- */
+
+  function tanggalSah(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)));
+    return d.getUTCFullYear() === +s.slice(0, 4) && d.getUTCMonth() === +s.slice(5, 7) - 1 && d.getUTCDate() === +s.slice(8, 10);
+  }
+  function lamaHari(m, s) {
+    if (!tanggalSah(m) || !tanggalSah(s) || s < m) return 0;
+    var a = Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, +m.slice(8, 10));
+    var b = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+    return Math.round((b - a) / 86400000) + 1;
+  }
+  function skemaTerpilih() {
+    return skemaKini && skemaKini.dilayani !== false ? (skemaKini.skema || '') : '';
+  }
+  function batasKeras(skema) {
+    /* Sama dengan permohonanBatasHari_: penggunaan sementara tidak punya batas keras di portal. */
+    if (!skema || skema === 'Penggunaan Sementara') return 0;
+    var n = Number(hariPerSkema[skema]);
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+
+  /* ---------- Aturan isian (cermin permohonanValidasi_) ---------- */
+
+  function kategoriDipilih() {
+    var r = akar.querySelector('input[name="kategori_peminjam"]:checked');
+    return r ? r.value : '';
+  }
+
+  var BIDANG = {
+    kategori_peminjam: {
+      grup: 1, galat: 'aj-kategori-galat', isian: ['aj-kategori'], fokus: '',
+      cek: function () {
+        if (!kategoriDipilih()) return 'Pilih kategori peminjam.';
+        if (skemaKini && kunciSkemaKini === kunciSkema() && skemaKini.dilayani === false) {
+          return 'Kategori ini tidak dilayani lewat portal. Baca penjelasan di bawah nama instansi.';
+        }
+        return '';
+      }
+    },
+    instansi_peminjam: { grup: 1, galat: 'aj-instansi-galat', isian: ['aj-instansi'], fokus: 'aj-instansi',
+      cek: function () { return nilai('aj-instansi') ? '' : 'Isi nama instansi atau kelompok peminjam.'; } },
+    nama_pj: { grup: 1, galat: 'aj-nama-galat', isian: ['aj-nama'], fokus: 'aj-nama',
+      cek: function () { return nilai('aj-nama') ? '' : 'Isi nama penanggung jawab.'; } },
+    jabatan_pj: { grup: 1, galat: 'aj-jabatan-galat', isian: ['aj-jabatan'], fokus: 'aj-jabatan',
+      cek: function () { return nilai('aj-jabatan') ? '' : 'Isi jabatan penanggung jawab.'; } },
+    nip_pj: { grup: 1, galat: 'aj-nip-galat', isian: ['aj-nip'], fokus: 'aj-nip',
+      cek: function () {
+        var v = nilai('aj-nip');
+        if (!v) return '';
+        return /^[0-9 ]+$/.test(v) && v.replace(/\D/g, '').length === 18 ? '' : 'NIP berisi 18 angka. Kosongkan bila bukan ASN.';
+      } },
+    telepon: { grup: 1, galat: 'aj-telepon-galat', isian: ['aj-telepon'], fokus: 'aj-telepon',
+      cek: function () {
+        var v = nilai('aj-telepon');
+        if (!v) return 'Isi nomor telepon yang dapat dihubungi.';
+        return /^[0-9 +\-]{8,20}$/.test(v) && v.replace(/\D/g, '').length >= 8 ? '' :
+          'Nomor telepon hanya berisi angka, spasi, + atau -, minimal 8 angka.';
+      } },
+    email: { grup: 1, galat: 'aj-email-galat', isian: ['aj-email'], fokus: 'aj-email',
+      cek: function () {
+        var v = nilai('aj-email');
+        if (!v) return '';
+        return v.length <= 150 && /^[^\s@<>()\[\],;:"'\\]+@[^\s@<>()\[\],;:"'\\]+\.[A-Za-z]{2,}$/.test(v) ? '' :
+          'Alamat email belum lengkap, contoh: nama@instansi.go.id. Kosongkan bila tidak ada.';
+      } },
+    jenis_kejadian: { grup: 2, galat: 'aj-kejadian-galat', isian: ['aj-kejadian'], fokus: 'aj-kejadian',
+      cek: function () { return nilai('aj-kejadian') ? '' : 'Pilih jenis kejadian.'; } },
+    keperluan: { grup: 2, galat: 'aj-keperluan-galat', isian: ['aj-keperluan'], fokus: 'aj-keperluan',
+      cek: function () {
+        var v = nilai('aj-keperluan');
+        if (!v) return 'Tulis keperluan peminjaman.';
+        return v.length > BATAS_KEPERLUAN ? 'Keperluan paling banyak ' + angka(BATAS_KEPERLUAN) + ' karakter.' : '';
+      } },
+    lokasi_penggunaan: { grup: 2, galat: 'aj-lokasi-galat', isian: ['aj-lokasi'], fokus: 'aj-lokasi',
+      cek: function () { return nilai('aj-lokasi') ? '' : 'Isi lokasi penggunaan barang.'; } },
+    kecamatan: { grup: 2, galat: 'aj-kecamatan-galat', isian: ['aj-kecamatan'], fokus: 'aj-kecamatan',
+      cek: function () { return nilai('aj-kecamatan') ? '' : 'Pilih kecamatan lokasi penggunaan.'; } },
+    lat: { grup: 2, galat: 'aj-titik-galat', isian: ['aj-lat', 'aj-lng'], fokus: 'aj-lat',
+      cek: function () {
+        var t = bacaTitik();
+        return t.pesan;
+      } },
+    tanggal_mulai: { grup: 3, galat: 'aj-mulai-galat', isian: ['aj-mulai'], fokus: 'aj-mulai',
+      cek: function () {
+        var v = nilai('aj-mulai');
+        if (!v) return 'Pilih tanggal mulai.';
+        if (!tanggalSah(v)) return 'Tanggal mulai belum benar. Tulis dengan bentuk tahun-bulan-tanggal.';
+        if (v < UI.hariIni()) return 'Tanggal mulai tidak boleh sebelum hari ini.';
+        return '';
+      } },
+    tanggal_selesai: { grup: 3, galat: 'aj-selesai-galat', isian: ['aj-selesai'], fokus: 'aj-selesai',
+      cek: function () {
+        var v = nilai('aj-selesai');
+        var m = nilai('aj-mulai');
+        if (!v) return 'Pilih tanggal selesai.';
+        if (!tanggalSah(v)) return 'Tanggal selesai belum benar. Tulis dengan bentuk tahun-bulan-tanggal.';
+        if (tanggalSah(m) && v < m) return 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
+        var skema = skemaTerpilih();
+        var batas = batasKeras(skema);
+        var lama = lamaHari(m, v);
+        if (batas && lama > batas) {
+          return 'Lama pemakaian ' + angka(lama) + ' hari melebihi batas skema ' + skema + ', paling lama ' + angka(batas) + ' hari.';
+        }
+        return '';
+      } },
+    items: { grup: 4, galat: 'aj-barang-galat', isian: [], fokus: 'aj-barang',
+      cek: function () {
+        var isi = UI.keranjang.ambil();
+        if (!isi.length) return 'Tambahkan minimal satu barang.';
+        if (isi.length > batasItem) return 'Paling banyak ' + batasItem + ' jenis barang per permohonan.';
+        var masukan = akar.querySelectorAll('.aj-jumlah');
+        for (var i = 0; i < masukan.length; i++) {
+          if (!jumlahSah(masukan[i].value)) return 'Jumlah tiap barang harus bilangan bulat 1 sampai 9999.';
+        }
+        return '';
+      } },
+    berkas: { grup: 5, galat: 'aj-berkas-galat', isian: ['aj-berkas'], fokus: 'aj-berkas',
+      cek: function () { return berkas ? cekBerkas(berkas) : ''; } },
+    setuju_ketentuan: { grup: 6, galat: 'aj-setuju-galat', isian: ['aj-setuju'], fokus: 'aj-setuju',
+      cek: function () { return $('aj-setuju').checked ? '' : 'Centang pernyataan untuk melanjutkan.'; } }
+  };
+  var URUTAN = Object.keys(BIDANG);
+  var ID_KE_BIDANG = {};
+  URUTAN.forEach(function (k) { BIDANG[k].isian.forEach(function (id) { ID_KE_BIDANG[id] = k; }); });
+  ID_KE_BIDANG['aj-lng'] = 'lat';
+
+  function jumlahSah(v) {
+    var s = String(v === null || v === undefined ? '' : v).trim();
+    return /^\d{1,4}$/.test(s) && +s >= 1 && +s <= 9999;
+  }
+
+  function bacaTitik() {
+    var a = nilai('aj-lat').replace(',', '.');
+    var b = nilai('aj-lng').replace(',', '.');
+    if (!a && !b) return { ada: false, pesan: '' };
+    if (!a || !b) return { ada: false, pesan: 'Isi lintang dan bujur bersama-sama, atau kosongkan keduanya.' };
+    var pola = /^-?\d{1,3}(\.\d+)?$/;
+    if (!pola.test(a) || !pola.test(b)) return { ada: false, pesan: 'Lintang dan bujur ditulis sebagai angka desimal, contoh -3.41350 dan 114.84900.' };
+    var lat = Number(a);
+    var lng = Number(b);
+    if (!(lat >= -4.5 && lat <= -1.0 && lng >= 114.0 && lng <= 117.0)) {
+      return { ada: false, pesan: 'Titik harus berada di Kalimantan Selatan: lintang -4,5 sampai -1,0 dan bujur 114 sampai 117.' };
+    }
+    return { ada: true, lat: lat, lng: lng, pesan: '' };
+  }
+
+  function jenisBerkas(f) {
+    var mime = String(f.type || '').toLowerCase();
+    if (MIME_BOLEH.indexOf(mime) !== -1) return mime;
+    var m = /\.([a-z0-9]+)$/i.exec(f.name || '');
+    var dariNama = m ? MIME_EKSTENSI[m[1].toLowerCase()] : '';
+    return !mime && dariNama ? dariNama : '';
+  }
+  function cekBerkas(f) {
+    if (!jenisBerkas(f)) return 'Berkas harus berupa PDF, JPG, atau PNG. Pilih berkas lain.';
+    if (f.size > batasByte) {
+      return 'Ukuran berkas ' + ukuran(f.size) + ', melebihi batas ' + ukuran(batasByte) + '. Perkecil berkasnya, misalnya pindai ulang dengan resolusi lebih rendah.';
+    }
+    if (!f.size) return 'Berkas kosong. Pilih berkas lain.';
+    return '';
+  }
+
+  /* ---------- Menampilkan galat ---------- */
+
+  function setelGalat(nama, pesan) {
+    var b = BIDANG[nama];
+    if (!b) return;
+    teks($(b.galat), pesan || '');
+    b.isian.forEach(function (id) {
+      var n = $(id);
+      if (!n) return;
+      if (pesan) n.setAttribute('aria-invalid', 'true');
+      else n.removeAttribute('aria-invalid');
+    });
+    if (nama === 'items') {
+      var masukan = akar.querySelectorAll('.aj-jumlah');
+      for (var i = 0; i < masukan.length; i++) {
+        if (pesan && !jumlahSah(masukan[i].value)) masukan[i].setAttribute('aria-invalid', 'true');
+        else masukan[i].removeAttribute('aria-invalid');
+      }
+    }
+  }
+  function periksa(nama) {
+    var pesan = BIDANG[nama].cek();
+    setelGalat(nama, pesan);
+    return pesan;
+  }
+  function targetFokus(nama) {
+    if (nama === 'items') {
+      var salah = akar.querySelector('.aj-jumlah[aria-invalid="true"]');
+      return salah ? salah.id : (UI.keranjang.ambil().length ? 'aj-barang' : 'aj-pilih');
+    }
+    return BIDANG[nama] ? BIDANG[nama].fokus : '';
+  }
+
+  function tampilkanRingkasan(daftar, judul) {
+    var kotak = $('aj-ringkasan');
+    var ul = $('aj-ringkasan-daftar');
+    kosongkan(ul);
+    if (!daftar.length) { kotak.hidden = true; return; }
+    teks($('aj-ringkasan-judul'), judul || (daftar.length === 1 ? 'Ada 1 hal yang perlu diperbaiki' : 'Ada ' + daftar.length + ' hal yang perlu diperbaiki'));
+    daftar.forEach(function (d) {
+      var sasaran = d.nama ? targetFokus(d.nama) : '';
+      ul.appendChild(el('li', null, sasaran && $(sasaran) ? el('a', { href: '#' + sasaran, text: d.pesan }) : d.pesan));
+    });
+    kotak.hidden = false;
+    fokus(kotak);
+  }
+
+  function cekSemua() {
+    var daftar = [];
+    URUTAN.forEach(function (nama) {
+      var p = periksa(nama);
+      if (p) daftar.push({ nama: nama, pesan: p });
+    });
+    return daftar;
+  }
+
+  /* ---------- Kelengkapan (penanda langkah) ---------- */
+
+  function sahDiam(nama) { return !BIDANG[nama].cek(); }
+  function perbaruiLangkah() {
+    var lengkap = [
+      ['kategori_peminjam', 'instansi_peminjam', 'nama_pj', 'jabatan_pj', 'nip_pj', 'telepon', 'email'].every(sahDiam),
+      ['jenis_kejadian', 'keperluan', 'lokasi_penggunaan', 'kecamatan', 'lat'].every(sahDiam),
+      ['tanggal_mulai', 'tanggal_selesai'].every(sahDiam),
+      sahDiam('items'),
+      sahDiam('berkas') && (!!berkas || $('aj-setuju').checked),
+      sahDiam('setuju_ketentuan')
+    ];
+    var kini = lengkap.indexOf(false);
+    var butir = $('aj-langkah').querySelectorAll('.langkah__butir');
+    var n = 0;
+    for (var i = 0; i < butir.length; i++) {
+      butir[i].classList.toggle('langkah__butir--selesai', lengkap[i]);
+      if (i === kini) butir[i].setAttribute('aria-current', 'step');
+      else butir[i].removeAttribute('aria-current');
+      teks(butir[i].querySelector('[data-status-langkah]'), lengkap[i] ? ', lengkap' : ', belum lengkap');
+      if (lengkap[i]) n++;
+    }
+    teks($('aj-langkah-ringkas'), n === butir.length ? 'Semua bagian lengkap. Periksa sekali lagi, lalu kirim permohonan.' :
+      n + ' dari ' + butir.length + ' bagian lengkap. Berikutnya: bagian ' + (kini + 1) + ', ' + NAMA_LANGKAH[kini] + '.');
+  }
+
+  /* ---------- Skema (publikCekSkema) ---------- */
+
+  function kunciSkema() {
+    return kategoriDipilih() + '|' + nilai('aj-instansi') + '|' + lamaHari(nilai('aj-mulai'), nilai('aj-selesai'));
+  }
+
+  function jadwalkanSkema(segera) {
+    clearTimeout(jamSkema);
+    var kat = kategoriDipilih();
+    var ins = nilai('aj-instansi');
+    if (!kat || !ins) {
+      nomorSkema++;
+      skemaKini = null;
+      kunciSkemaKini = '';
+      var w = $('aj-skema');
+      kosongkan(w);
+      w.appendChild(el('p', { class: 'keterangan', text: 'Pilih kategori dan isi nama instansi untuk melihat skema peminjaman dan dokumen yang diperlukan.' }));
+      perbaruiKirim();
+      perbaruiBatas();
+      return;
+    }
+    if (kunciSkema() === kunciSkemaKini && skemaKini) return;
+    jamSkema = setTimeout(cekSkema, segera ? 0 : 600);
+  }
+
+  function cekSkema() {
+    var kunci = kunciSkema();
+    var kat = kategoriDipilih();
+    var ins = nilai('aj-instansi');
+    var lama = lamaHari(nilai('aj-mulai'), nilai('aj-selesai'));
+    var nomor = ++nomorSkema;
+    var w = $('aj-skema');
+    if (!skemaKini) UI.keadaan(w, 'memuat', 'Memeriksa skema peminjaman…');
+    else w.setAttribute('aria-busy', 'true');
+    UI.panggil('publikCekSkema', kat, ins, lama).then(function (h) {
+      if (nomor !== nomorSkema) return;
+      w.removeAttribute('aria-busy');
+      if (!h || typeof h !== 'object') throw new Error('Jawaban server tidak lengkap. Coba lagi.');
+      skemaKini = h;
+      kunciSkemaKini = kunci;
+      gambarSkema(h);
+      if (BIDANG.kategori_peminjam.cek() === '' || h.dilayani === false) {
+        if (tersentuh.kategori_peminjam || h.dilayani === false || $('aj-kategori-galat').textContent) periksa('kategori_peminjam');
+      }
+      if ($('aj-selesai-galat').textContent) periksa('tanggal_selesai');
+      perbaruiKirim();
+      perbaruiBatas();
+      perbaruiLangkah();
+    }, function (err) {
+      if (nomor !== nomorSkema) return;
+      w.removeAttribute('aria-busy');
+      skemaKini = null;
+      kunciSkemaKini = '';
+      UI.keadaan(w, 'galat', 'Skema belum dapat diperiksa. ' + err.message, function () { jadwalkanSkema(true); });
+      perbaruiKirim();
+      perbaruiBatas();
+    });
+  }
+
+  function daftarDokumen(dokumen) {
+    var hasil = [];
+    TAHAP.forEach(function (t) {
+      var isi = (dokumen || []).filter(function (d) { return d && d.tahap === t[0]; });
+      if (!isi.length) return;
+      hasil.push(el('p', { class: 'aj-dok-tahap', text: t[1] }));
+      hasil.push(el('ul', { class: 'aj-dok' }, isi.map(function (d) {
+        return el('li', { text: String(d.label || '') + (d.wajib === false ? ' (bila diperlukan)' : '') });
+      })));
+    });
+    return hasil;
+  }
+
+  function gambarSkema(h) {
+    var w = $('aj-skema');
+    kosongkan(w);
+    if (h.dilayani === false) {
+      var kontak = awal && awal.kontak_publik ? String(awal.kontak_publik).trim() : '';
+      w.appendChild(el('div', { class: 'pesan pesan--galat' }, [
+        el('p', { class: 'pesan__judul', text: 'Permohonan untuk kategori ini tidak dapat dikirim lewat portal.' }),
+        h.alasan ? el('p', { text: String(h.alasan) }) : null,
+        el('p', { text: kontak ? 'Hubungi BPBD Kabupaten Banjar untuk jalur yang sesuai: ' + kontak + '.' :
+          'Hubungi kantor BPBD Kabupaten Banjar untuk jalur yang sesuai.' })
+      ]));
+      return;
+    }
+    var panel = el('div', { class: 'panel' }, [
+      el('h3', { text: 'Skema peminjaman' }),
+      el('span', { class: 'label-gudang' }, [
+        el('span', { class: 'label-gudang__kunci', text: 'Skema:' }),
+        h.skema ? String(h.skema) : 'ditetapkan petugas'
+      ]),
+      h.alasan ? el('p', { text: String(h.alasan) }) : null,
+      h.perlu_verifikasi ? el('div', { class: 'pesan pesan--awas' }, [
+        el('p', { text: 'Petugas akan memeriksa kesesuaian kategori dengan nama instansi.' }),
+        h.catatan ? el('p', { text: String(h.catatan) }) : null
+      ]) : null
+    ]);
+    var dok = daftarDokumen(h.dokumen);
+    if (dok.length) {
+      panel.appendChild(el('p', { class: 'tebal', text: 'Dokumen yang akan diperlukan' }));
+      dok.forEach(function (n) { panel.appendChild(n); });
+    }
+    w.appendChild(panel);
+  }
+
+  function perbaruiBatas() {
+    var w = $('aj-batas');
+    kosongkan(w);
+    var h = skemaKini;
+    if (!h || h.dilayani === false || !h.skema) return;
+    if (h.batas_hari) {
+      w.appendChild(el('p', { class: 'keterangan', text: 'Batas lama pemakaian untuk skema ' + h.skema + ': ' + angka(h.batas_hari) + ' hari.' }));
+    }
+    var per = Array.isArray(h.peringatan) ? h.peringatan.filter(Boolean) : [];
+    if (per.length) {
+      w.appendChild(el('div', { class: 'pesan pesan--awas', role: 'status' },
+        per.map(function (p) { return el('p', { text: String(p) }); })));
+    }
+  }
+
+  function tidakDilayani() {
+    return !!(skemaKini && skemaKini.dilayani === false && kunciSkemaKini.split('|')[0] === kategoriDipilih());
+  }
+  function perbaruiKirim() {
+    var t = $('aj-kirim');
+    var c = $('aj-kirim-catatan');
+    kosongkan(c);
+    if (tidakDilayani()) {
+      t.setAttribute('aria-disabled', 'true');
+      c.appendChild(el('p', { class: 'keterangan', text: 'Tombol kirim tidak aktif karena kategori peminjam ini tidak dilayani lewat portal. Ganti kategori bila keliru.' }));
+    } else {
+      t.removeAttribute('aria-disabled');
+    }
+  }
+
+  /* ---------- Waktu ---------- */
+
+  function perbaruiLama() {
+    var m = nilai('aj-mulai');
+    var s = nilai('aj-selesai');
+    var lama = lamaHari(m, s);
+    teks($('aj-lama'), lama ? 'Lama: ' + angka(lama) + ' hari (' + UI.tanggal(m) + ' sampai ' + UI.tanggal(s) + ').' :
+      'Lama: pilih kedua tanggal.');
+  }
+
+  function salinPeriode() {
+    var m = nilai('aj-mulai');
+    var s = nilai('aj-selesai');
+    ubahSendiri = true;
+    try {
+      UI.keranjang.periode = { mulai: tanggalSah(m) ? m : '', selesai: tanggalSah(s) ? s : '' };
+    } finally { ubahSendiri = false; }
+  }
+
+  /* ---------- Katalog untuk pemilih barang ---------- */
+
+  function periodeSah() {
+    var m = nilai('aj-mulai');
+    var s = nilai('aj-selesai');
+    if (tanggalSah(m) && tanggalSah(s) && s >= m && m >= UI.hariIni()) return { mulai: m, selesai: s };
+    return null;
+  }
+
+  function jadwalkanKatalog(segera) {
+    clearTimeout(jamKatalog);
+    var p = periodeSah();
+    var kunci = p ? p.mulai + '|' + p.selesai : '';
+    if (katalog && kunci === periodeKatalog) return;
+    jamKatalog = setTimeout(muatKatalog, segera ? 0 : 500);
+  }
+
+  function muatKatalog() {
+    var p = periodeSah();
+    var kunci = p ? p.mulai + '|' + p.selesai : '';
+    var nomor = ++nomorKatalog;
+    var w = $('aj-pilih-keadaan');
+    $('aj-pilih-isi').hidden = true;
+    UI.keadaan(w, 'memuat', 'Memuat daftar barang…');
+    UI.panggil('publikKatalog', p ? p.mulai : '', p ? p.selesai : '').then(function (h) {
+      if (nomor !== nomorKatalog) return;
+      if (!h || !Array.isArray(h.barang)) throw new Error('Daftar barang tidak lengkap. Coba lagi.');
+      katalog = h;
+      periodeKatalog = kunci;
+      infoBarang = {};
+      h.barang.forEach(function (b) { if (b && b.aset_id) infoBarang[b.aset_id] = b; });
+      gambarPemilih();
+      gambarKeranjang();
+    }, function (err) {
+      if (nomor !== nomorKatalog) return;
+      UI.keadaan(w, 'galat', 'Daftar barang belum dapat dimuat. ' + err.message, function () { muatKatalog(); });
+    });
+  }
+
+  function teksPilihan(nama, satuan, ket) {
+    return String(nama || '') + (satuan ? ', per ' + satuan : '') + (ket ? ' (' + ket + ')' : '');
+  }
+
+  function gambarPemilih() {
+    var w = $('aj-pilih-keadaan');
+    var sel = $('aj-pilih');
+    var pilihLama = sel.value;
+    kosongkan(sel);
+    var barang = katalog.barang || [];
+    var paket = Array.isArray(katalog.paket) ? katalog.paket.filter(function (p) { return p && Array.isArray(p.isi) && p.isi.length; }) : [];
+    if (!barang.length && !paket.length) {
+      var kontak = awal && awal.kontak_publik ? String(awal.kontak_publik).trim() : '';
+      UI.keadaan(w, 'kosong', 'Belum ada barang yang dapat dipinjam lewat portal. ' +
+        (kontak ? 'Hubungi BPBD Kabupaten Banjar: ' + kontak + '.' : 'Hubungi kantor BPBD Kabupaten Banjar.'));
+      $('aj-pilih-isi').hidden = true;
+      return;
+    }
+    UI.keadaan(w, '');
+    sel.appendChild(el('option', { value: '', text: 'Pilih barang atau paket' }));
+    if (barang.length) {
+      sel.appendChild(el('optgroup', { label: 'Barang' }, barang.map(function (b) {
+        return el('option', { value: 'aset:' + b.aset_id, text: teksPilihan(b.nama_barang, b.satuan, b.ketersediaan) });
+      })));
+    }
+    if (paket.length) {
+      sel.appendChild(el('optgroup', { label: 'Paket (beberapa barang sekaligus)' }, paket.map(function (p) {
+        return el('option', { value: 'paket:' + p.paket_id, text: teksPilihan(p.nama_paket, '', p.ketersediaan) });
+      })));
+    }
+    sel.value = pilihLama;
+    if (sel.value !== pilihLama) sel.value = '';
+    $('aj-pilih-isi').hidden = false;
+  }
+
+  function tambahDariPemilih() {
+    var galat = $('aj-pilih-galat');
+    var v = $('aj-pilih').value;
+    var j = nilai('aj-pilih-jumlah');
+    teks(galat, '');
+    $('aj-pilih').removeAttribute('aria-invalid');
+    $('aj-pilih-jumlah').removeAttribute('aria-invalid');
+    if (!v) {
+      teks(galat, 'Pilih barang atau paket dulu.');
+      $('aj-pilih').setAttribute('aria-invalid', 'true');
+      $('aj-pilih').focus();
+      return;
+    }
+    if (!jumlahSah(j)) {
+      teks(galat, 'Jumlah harus bilangan bulat 1 sampai 9999.');
+      $('aj-pilih-jumlah').setAttribute('aria-invalid', 'true');
+      $('aj-pilih-jumlah').focus();
+      return;
+    }
+    var n = +j;
+    var isi = [];
+    var namaTambah = '';
+    if (v.indexOf('aset:') === 0) {
+      var b = infoBarang[v.slice(5)];
+      if (b) { isi.push({ aset_id: b.aset_id, jumlah: n, nama_barang: b.nama_barang, satuan: b.satuan }); namaTambah = b.nama_barang; }
+    } else if (v.indexOf('paket:') === 0) {
+      var pk = (katalog.paket || []).filter(function (p) { return p && p.paket_id === v.slice(6); })[0];
+      if (pk) {
+        namaTambah = pk.nama_paket;
+        pk.isi.forEach(function (it) {
+          var k = Number(it.jumlah) > 0 ? Math.floor(Number(it.jumlah)) : 1;
+          isi.push({ aset_id: it.aset_id, jumlah: k * n, nama_barang: it.nama_barang, satuan: it.satuan });
+        });
+      }
+    }
+    if (!isi.length) { teks(galat, 'Pilihan ini tidak ditemukan di katalog. Muat ulang halaman, lalu pilih lagi.'); return; }
+    var ditolak = [];
+    isi.forEach(function (it) {
+      if (!UI.keranjang.tambah(it.aset_id, it.jumlah, { nama_barang: it.nama_barang, satuan: it.satuan })) ditolak.push(it.nama_barang);
+    });
+    if (ditolak.length) {
+      teks(galat, 'Paling banyak ' + batasItem + ' jenis barang per permohonan. Tidak ditambahkan: ' + ditolak.join(', ') + '.');
+      UI.umumkan(galat.textContent, 'galat');
+    } else {
+      UI.umumkan(namaTambah + ' ditambahkan ke daftar barang.');
+    }
+    $('aj-pilih').value = '';
+    $('aj-pilih-jumlah').value = '1';
+    if (BIDANG.items.cek() === '' || $('aj-barang-galat').textContent) periksa('items');
+    perbaruiLangkah();
+  }
+
+  /* ---------- Daftar barang (keranjang) ---------- */
+
+  function gambarKeranjang() {
+    var w = $('aj-barang');
+    var fokusId = document.activeElement && w.contains(document.activeElement) ? document.activeElement.id : '';
+    kosongkan(w);
+    var isi = UI.keranjang.ambil();
+    if (!isi.length) {
+      w.appendChild(el('div', { class: 'keadaan keadaan--kosong' }, [
+        el('p', { class: 'keadaan__teks', text: 'Belum ada barang di daftar. Pilih dari katalog, atau tambahkan langsung lewat pilihan di bawah.' }),
+        el('p', { class: 'keadaan__teks' }, el('a', { href: '#/katalog', text: 'Pilih barang di katalog' }))
+      ]));
+      return;
+    }
+    var tidakAda = [];
+    var baris = isi.map(function (b, i) {
+      var info = infoBarang[b.aset_id];
+      var nama = b.nama_barang || (info && info.nama_barang) || b.aset_id;
+      var satuan = b.satuan || (info && info.satuan) || '';
+      var ket = info ? info.ketersediaan : '';
+      if (ket === 'Tidak tersedia') tidakAda.push(nama);
+      var idJumlah = 'aj-jumlah-' + i;
+      return el('tr', null, [
+        el('th', { scope: 'row', 'data-label': 'Barang', text: nama }),
+        el('td', { 'data-label': 'Satuan', text: satuan || 'tidak disebut' }),
+        el('td', { 'data-label': 'Ketersediaan' }, ket ? el('span', { class: 'label-gudang', 'data-status': ket, text: ket }) :
+          el('span', { class: 'keterangan', text: katalog ? 'Tidak ada di katalog periode ini' : 'Belum dimuat' })),
+        el('td', { 'data-label': 'Jumlah' }, [
+          el('label', { class: 'sr-only', for: idJumlah, text: 'Jumlah ' + nama }),
+          el('input', {
+            id: idJumlah, class: 'aj-jumlah', inputmode: 'numeric', maxlength: '4', autocomplete: 'off',
+            value: String(b.jumlah), dataset: { aset: b.aset_id }, 'aria-describedby': 'aj-barang-galat',
+            onchange: ubahJumlah, oninput: function (e) { if (e.target.getAttribute('aria-invalid') === 'true' && jumlahSah(e.target.value)) ubahJumlah(e); }
+          })
+        ]),
+        el('td', { 'data-label': 'Tindakan' }, el('button', {
+          type: 'button', class: 'tombol', id: 'aj-hapus-' + i, text: 'Hapus',
+          'aria-label': 'Hapus ' + nama + ' dari daftar', onclick: function () { hapusBarang(b.aset_id, nama, i); }
+        }))
+      ]);
+    });
+    w.appendChild(el('table', { class: 'tabel aj-tabel' }, [
+      el('caption', { text: 'Barang yang diminta: ' + isi.length + ' jenis' }),
+      el('thead', null, el('tr', null, ['Barang', 'Satuan', 'Ketersediaan', 'Jumlah', 'Tindakan'].map(function (k) {
+        return el('th', { scope: 'col', text: k });
+      }))),
+      el('tbody', null, baris)
+    ]));
+    if (tidakAda.length) {
+      w.appendChild(el('div', { class: 'pesan pesan--awas' }, el('p', {
+        text: 'Tidak tersedia pada tanggal yang dipilih: ' + tidakAda.join(', ') + '. Permohonan tetap dapat dikirim, tetapi barang itu mungkin tidak disetujui. Ganti tanggal atau barang bila memungkinkan.'
+      })));
+    }
+    if (fokusId && $(fokusId)) $(fokusId).focus();
+  }
+
+  function ubahJumlah(e) {
+    var n = e.target;
+    if (!jumlahSah(n.value)) {
+      setelGalat('items', 'Jumlah tiap barang harus bilangan bulat 1 sampai 9999.');
+      perbaruiLangkah();
+      return;
+    }
+    n.removeAttribute('aria-invalid');
+    ubahSendiri = true;
+    try { UI.keranjang.atur(n.dataset.aset, +n.value.trim()); } finally { ubahSendiri = false; }
+    if ($('aj-barang-galat').textContent) periksa('items');
+    perbaruiLangkah();
+  }
+
+  function hapusBarang(asetId, nama, i) {
+    UI.keranjang.hapus(asetId);
+    UI.umumkan(nama + ' dihapus dari daftar barang.');
+    var berikut = $('aj-hapus-' + i) || $('aj-hapus-' + (i - 1));
+    fokus(berikut || $('aj-pilih') || $('aj-barang'));
+    if ($('aj-barang-galat').textContent) periksa('items');
+    perbaruiLangkah();
+  }
+
+  /* ---------- Peta dan titik ---------- */
+
+  function muatLeaflet() {
+    if (window.L && typeof window.L.map === 'function') return Promise.resolve(window.L);
+    if (janjiLeaflet) return janjiLeaflet;
+    janjiLeaflet = new Promise(function (ok, gagal) {
+      if (!document.querySelector('link[href="' + LEAFLET.css + '"]')) {
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.href = LEAFLET.css;
+        l.integrity = LEAFLET.cssSri;
+        l.crossOrigin = '';
+        document.head.appendChild(l);
+      }
+      var s = document.querySelector('script[src="' + LEAFLET.js + '"]');
+      var baru = !s;
+      if (baru) {
+        s = document.createElement('script');
+        s.src = LEAFLET.js;
+        s.integrity = LEAFLET.jsSri;
+        s.crossOrigin = '';
+      }
+      var jam = setTimeout(function () { selesai(false); }, 20000);
+      function selesai(berhasil) {
+        clearTimeout(jam);
+        if (berhasil && window.L && typeof window.L.map === 'function') { ok(window.L); return; }
+        if (baru && s.parentNode) s.parentNode.removeChild(s);
+        janjiLeaflet = null;
+        gagal(new Error('Peta tidak dapat dimuat.'));
+      }
+      s.addEventListener('load', function () { selesai(true); });
+      s.addEventListener('error', function () { selesai(false); });
+      if (baru) document.head.appendChild(s);
+    });
+    return janjiLeaflet;
+  }
+
+  function bukaPeta() {
+    var wadah = $('aj-peta-wadah');
+    var tombol = $('aj-peta-buka');
+    if (!wadah.hidden) {
+      wadah.hidden = true;
+      tombol.setAttribute('aria-expanded', 'false');
+      teks(tombol, 'Tandai lokasi di peta');
+      return;
+    }
+    wadah.hidden = false;
+    tombol.setAttribute('aria-expanded', 'true');
+    teks(tombol, 'Sembunyikan peta');
+    if (peta) { peta.invalidateSize(); return; }
+    var kd = $('aj-peta-keadaan');
+    $('aj-peta').hidden = true;
+    $('aj-peta-tengah').hidden = true;
+    UI.keadaan(kd, 'memuat', 'Memuat peta…');
+    muatLeaflet().then(function (L) {
+      UI.keadaan(kd, '');
+      $('aj-peta').hidden = false;
+      $('aj-peta-tengah').hidden = false;
+      var pusat = awal && awal.peta ? awal.peta : { LAT: -3.4135, LNG: 114.849, ZOOM: 11 };
+      var diam = kurangiGerak();
+      peta = L.map('aj-peta', {
+        center: [Number(pusat.LAT), Number(pusat.LNG)], zoom: Number(pusat.ZOOM) || 11,
+        zoomAnimation: !diam, fadeAnimation: !diam, markerZoomAnimation: !diam, inertia: !diam
+      });
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 18,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(peta);
+      peta.on('click', function (e) { pasangTitik(e.latlng.lat, e.latlng.lng); });
+      var t = bacaTitik();
+      if (t.ada) gambarPenanda(t.lat, t.lng, true);
+    }, function () {
+      UI.keadaan(kd, 'galat', 'Peta tidak dapat dimuat. Ketik lintang dan bujur di bawah, atau lewati bagian ini karena titik lokasi tidak wajib.', function () {
+        $('aj-peta-wadah').hidden = true;
+        bukaPeta();
+      });
+    });
+  }
+
+  function gambarPenanda(lat, lng, pusatkan) {
+    if (!peta || !window.L) return;
+    if (penanda) penanda.setLatLng([lat, lng]);
+    else penanda = window.L.marker([lat, lng], { keyboard: false, alt: 'Titik lokasi penggunaan' }).addTo(peta);
+    if (pusatkan) peta.setView([lat, lng], Math.max(peta.getZoom(), 13), { animate: !kurangiGerak() });
+  }
+
+  function teksTitik(t) {
+    return 'Titik ditandai di lintang ' + angka(t.lat, 5) + ', bujur ' + angka(t.lng, 5) + '.';
+  }
+
+  function pasangTitik(lat, lng) {
+    $('aj-lat').value = lat.toFixed(5);
+    $('aj-lng').value = lng.toFixed(5);
+    var t = bacaTitik();
+    setelGalat('lat', t.pesan);
+    if (t.ada) {
+      gambarPenanda(t.lat, t.lng, false);
+      teks($('aj-titik-status'), teksTitik(t));
+    } else {
+      if (penanda && peta) { peta.removeLayer(penanda); penanda = null; }
+      teks($('aj-titik-status'), 'Titik di luar Kalimantan Selatan tidak dapat dipakai.');
+    }
+    perbaruiLangkah();
+  }
+
+  function titikDiketik() {
+    var t = bacaTitik();
+    if (t.ada) {
+      gambarPenanda(t.lat, t.lng, true);
+      teks($('aj-titik-status'), teksTitik(t));
+    } else {
+      if (penanda && peta) { peta.removeLayer(penanda); penanda = null; }
+      teks($('aj-titik-status'), 'Belum ada titik yang ditandai.');
+    }
+  }
+
+  function hapusTitik() {
+    var ada = nilai('aj-lat') || nilai('aj-lng');
+    $('aj-lat').value = '';
+    $('aj-lng').value = '';
+    if (penanda && peta) { peta.removeLayer(penanda); penanda = null; }
+    setelGalat('lat', '');
+    teks($('aj-titik-status'), 'Belum ada titik yang ditandai.');
+    UI.umumkan(ada ? 'Tanda lokasi dihapus.' : 'Belum ada titik yang ditandai.');
+    perbaruiLangkah();
+  }
+
+  /* ---------- Berkas surat ---------- */
+
+  function pilihBerkas() {
+    var f = $('aj-berkas').files && $('aj-berkas').files[0];
+    berkas = f || null;
+    gambarBerkas();
+    periksa('berkas');
+    perbaruiLangkah();
+  }
+  function gambarBerkas() {
+    var w = $('aj-berkas-pilihan');
+    if (!berkas) { w.hidden = true; teks($('aj-berkas-info'), ''); return; }
+    teks($('aj-berkas-info'), 'Berkas dipilih: ' + berkas.name + ', ' + ukuran(berkas.size) + '.');
+    w.hidden = false;
+  }
+  function hapusBerkas() {
+    berkas = null;
+    $('aj-berkas').value = '';
+    gambarBerkas();
+    setelGalat('berkas', '');
+    UI.umumkan('Berkas surat dihapus.');
+    $('aj-berkas').focus();
+    perbaruiLangkah();
+  }
+  function bacaBerkas() {
+    if (!berkas) return Promise.resolve(null);
+    var f = berkas;
+    return new Promise(function (ok, gagal) {
+      var r = new FileReader();
+      r.onload = function () {
+        var s = String(r.result || '');
+        var i = s.indexOf(',');
+        ok({ nama: f.name, mime: jenisBerkas(f), base64: i === -1 ? '' : s.slice(i + 1) });
+      };
+      r.onerror = function () {
+        var e = new Error('Berkas surat tidak terbaca. Pilih ulang berkasnya.');
+        e.field = 'berkas';
+        gagal(e);
+      };
+      r.readAsDataURL(f);
+    });
+  }
+
+  /* ---------- Kirim ---------- */
+
+  function siapkanToken() {
+    if (tokenForm && Date.now() - tokenWaktu < TOKEN_SEGAR_MS) return Promise.resolve();
+    return segarkanToken();
+  }
+  function segarkanToken() {
+    return UI.panggil('publikAwal').then(function (d) {
+      if (d && d.token_form) { tokenForm = d.token_form; tokenWaktu = Date.now(); }
+    });
+  }
+
+  function sibuk(ya) {
+    var t = $('aj-kirim');
+    if (ya) {
+      t.setAttribute('aria-busy', 'true');
+      t.disabled = true;
+      teks(t, 'Mengirim permohonan…');
+    } else {
+      t.removeAttribute('aria-busy');
+      t.disabled = false;
+      teks(t, 'Kirim permohonan');
+    }
+  }
+
+  function kumpulkan(dataBerkas) {
+    var t = bacaTitik();
+    var data = {
+      kategori_peminjam: kategoriDipilih(),
+      instansi_peminjam: nilai('aj-instansi'),
+      nama_pj: nilai('aj-nama'),
+      jabatan_pj: nilai('aj-jabatan'),
+      nip_pj: nilai('aj-nip'),
+      telepon: nilai('aj-telepon'),
+      email: nilai('aj-email'),
+      jenis_kejadian: nilai('aj-kejadian'),
+      keperluan: nilai('aj-keperluan'),
+      lokasi_penggunaan: nilai('aj-lokasi'),
+      kecamatan: nilai('aj-kecamatan'),
+      lat: t.ada ? t.lat : '',
+      lng: t.ada ? t.lng : '',
+      tanggal_mulai: nilai('aj-mulai'),
+      tanggal_selesai: nilai('aj-selesai'),
+      items: UI.keranjang.ambil().map(function (b) { return { aset_id: b.aset_id, jumlah: b.jumlah }; }),
+      setuju_ketentuan: $('aj-setuju').checked === true,
+      token_form: tokenForm,
+      situs_web: $('aj-situs').value
+    };
+    if (dataBerkas) data.berkas = dataBerkas;
+    return data;
+  }
+
+  function kirim(e) {
+    if (e) e.preventDefault();
+    if (sedangKirim) return;
+    sudahKirim = true;
+    var daftar = cekSemua();
+    perbaruiLangkah();
+    if (daftar.length) {
+      tampilkanRingkasan(daftar);
+      return;
+    }
+    tampilkanRingkasan([]);
+    sedangKirim = true;
+    sibuk(true);
+    UI.umumkan('Mengirim permohonan. Mohon tunggu.');
+    siapkanToken().catch(function () { /* token lama tetap dicoba */ }).then(bacaBerkas).then(function (b) {
+      return UI.panggil('publikAjukan', kumpulkan(b));
+    }).then(function (h) {
+      sedangKirim = false;
+      sibuk(false);
+      if (h && h.ok === true && h.kode_tiket && h.pin) { sukses(h); return; }
+      galatServer(h && h.galat && typeof h.galat === 'object' ? h.galat : { _umum: 'Server mengirim jawaban yang tidak lengkap. Coba kirim lagi.' });
+    }, function (err) {
+      sedangKirim = false;
+      sibuk(false);
+      if (err && err.field === 'berkas') {
+        setelGalat('berkas', err.message);
+        tampilkanRingkasan([{ nama: 'berkas', pesan: err.message }], 'Permohonan belum terkirim');
+        return;
+      }
+      var pesan = err && err.kode === 'WAKTU_HABIS'
+        ? 'Server belum menjawab setelah 30 detik. Permohonan mungkin sudah tercatat. Tunggu beberapa menit sebelum mengirim lagi, atau hubungi BPBD Kabupaten Banjar.'
+        : (err && err.message ? err.message : 'Permohonan belum terkirim. Periksa sambungan internet Anda, lalu coba lagi.');
+      tampilkanRingkasan([{ nama: '', pesan: pesan + ' Isian Anda tetap tersimpan di halaman ini.' }], 'Permohonan belum terkirim');
+    });
+  }
+
+  function galatServer(galat) {
+    var daftar = [];
+    var umum = [];
+    Object.keys(galat).forEach(function (k) {
+      var pesan = String(galat[k] || '').trim();
+      if (!pesan) return;
+      if (BIDANG[k]) {
+        setelGalat(k, pesan);
+        daftar.push({ nama: k, pesan: pesan, urut: URUTAN.indexOf(k) });
+      } else {
+        umum.push({ nama: '', pesan: pesan, urut: -1 });
+      }
+    });
+    var token = umum.some(function (u) { return /kedaluwarsa|terlalu cepat/i.test(u.pesan); });
+    if (token) {
+      umum = [{ nama: '', pesan: 'Formulir perlu diperbarui sebelum dikirim. Isian Anda tetap ada. Tunggu sebentar, lalu tekan Kirim permohonan sekali lagi.' }];
+      segarkanToken().catch(function () { /* dicoba lagi saat kirim */ });
+    }
+    daftar.sort(function (a, b) { return a.urut - b.urut; });
+    var semua = umum.concat(daftar);
+    if (!semua.length) semua = [{ nama: '', pesan: 'Permohonan belum terkirim. Coba kirim lagi.' }];
+    tampilkanRingkasan(semua, daftar.length ? null : 'Permohonan belum terkirim');
+    perbaruiLangkah();
+  }
+
+  /* ---------- Layar sukses ---------- */
+
+  function salin(teksSalin) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(teksSalin).catch(function () { return salinCadangan(teksSalin); });
+    }
+    return salinCadangan(teksSalin);
+  }
+  function salinCadangan(teksSalin) {
+    return new Promise(function (ok, gagal) {
+      var t = el('textarea', { readonly: true, 'aria-hidden': 'true', style: { position: 'fixed', top: '0', left: '-9999px', opacity: '0' } });
+      t.value = teksSalin;
+      document.body.appendChild(t);
+      var aktif = document.activeElement;
+      t.select();
+      var berhasil = false;
+      try { berhasil = document.execCommand('copy'); } catch (e) { berhasil = false; }
+      document.body.removeChild(t);
+      if (aktif && aktif.focus) aktif.focus();
+      if (berhasil) ok(); else gagal(new Error('salin gagal'));
+    });
+  }
+
+  function sukses(h) {
+    var w = $('aj-sukses');
+    kosongkan(w);
+    var kode = String(h.kode_tiket);
+    var pin = String(h.pin);
+    var skema = h.skema ? String(h.skema) : '';
+    var syarat = h.syarat && typeof h.syarat === 'object' ? h.syarat : {};
+    var hasilSalin = el('p', { class: 'keterangan', 'aria-live': 'polite' });
+    var judul = el('h2', { id: 'aj-sukses-judul', tabindex: '-1', text: 'Permohonan terkirim' });
+    var dok = daftarDokumen(syarat.dokumen);
+
+    w.appendChild(el('div', { class: 'pesan pesan--sukses', role: 'status' }, el('p', {
+      text: 'Permohonan Anda sudah tercatat di BPBD Kabupaten Banjar. Simpan kode tiket dan PIN di bawah untuk melacaknya.'
+    })));
+    w.appendChild(judul);
+    w.appendChild(el('div', { class: 'aj-sandi' }, [
+      el('span', { class: 'label-gudang label-gudang--kode label-gudang--besar' }, [
+        el('span', { class: 'label-gudang__kunci', text: 'Kode tiket' }), kode
+      ]),
+      el('span', { class: 'label-gudang label-gudang--kode label-gudang--besar' }, [
+        el('span', { class: 'label-gudang__kunci', text: 'PIN' }), pin
+      ])
+    ]));
+    w.appendChild(el('div', { class: 'pesan pesan--awas' }, [
+      el('p', { class: 'pesan__judul', text: 'PIN hanya ditampilkan sekali ini.' }),
+      el('p', { text: 'PIN tidak dapat ditampilkan lagi dan tidak dikirim lewat email. Catat atau salin sekarang. Tanpa PIN, permohonan tidak dapat dilacak, diperpanjang, atau dibatalkan lewat portal.' })
+    ]));
+    w.appendChild(el('div', { class: 'baris-tombol' }, [
+      el('button', {
+        type: 'button', class: 'tombol tombol--utama', text: 'Salin kode dan PIN',
+        onclick: function () {
+          salin('Kode tiket SIPAKAT: ' + kode + '\nPIN: ' + pin).then(function () {
+            teks(hasilSalin, 'Kode tiket dan PIN sudah disalin. Tempel di catatan atau pesan untuk diri sendiri.');
+          }, function () {
+            teks(hasilSalin, 'Penyalinan otomatis tidak didukung peramban ini. Tulis kode tiket dan PIN secara manual.');
+          });
+        }
+      }),
+      el('button', {
+        type: 'button', class: 'tombol', text: 'Lacak permohonan ini',
+        onclick: function () { UI.buka('lacak', { kode: kode, pin: pin }); }
+      })
+    ]));
+    w.appendChild(hasilSalin);
+
+    var lanjut = el('div', { class: 'bagian' }, [
+      el('h2', { text: 'Langkah berikutnya' }),
+      el('p', null, [
+        el('span', { class: 'label-gudang' }, [el('span', { class: 'label-gudang__kunci', text: 'Skema:' }), skema || 'ditetapkan petugas']),
+      ]),
+      el('ol', null, [
+        el('li', { text: 'Petugas BPBD memeriksa permohonan dan skemanya. Status dapat dilihat di halaman Lacak.' }),
+        el('li', { text: 'Bila disetujui, petugas menghubungi Anda lewat telepon' + (nilai('aj-email') ? ' atau email' : '') + ' untuk jadwal serah terima.' }),
+        el('li', { text: 'Dokumen di bawah disiapkan sesuai tahapnya.' })
+      ])
+    ]);
+    if (dok.length) {
+      lanjut.appendChild(el('p', { class: 'tebal', text: 'Dokumen menurut tahap' }));
+      dok.forEach(function (n) { lanjut.appendChild(n); });
+    }
+    var per = Array.isArray(syarat.peringatan) ? syarat.peringatan.filter(Boolean) : [];
+    if (per.length) {
+      lanjut.appendChild(el('div', { class: 'pesan pesan--awas' }, per.map(function (p) { return el('p', { text: String(p) }); })));
+    }
+    w.appendChild(lanjut);
+
+    var tombolBaru = el('button', { type: 'button', class: 'tombol', id: 'aj-baru', text: 'Ajukan permohonan lain' });
+    tombolBaru.addEventListener('click', function () { bukaDialogBaru(tombolBaru); });
+    w.appendChild(el('div', { class: 'bagian' }, el('p', { class: 'baris-tombol' }, tombolBaru)));
+
+    $('aj-wadah').hidden = true;
+    w.hidden = false;
+    window.scrollTo(0, 0);
+    try { judul.focus({ preventScroll: true }); } catch (e) { judul.focus(); }
+    UI.umumkan('Permohonan terkirim. Kode tiket ' + kode.split('').join(' ') + '.');
+  }
+
+  function bukaDialogBaru(pembuka) {
+    var d = $('aj-dlg-baru');
+    pembukaDialog = pembuka;
+    if (typeof d.showModal === 'function') {
+      d.showModal();
+      $('aj-dlg-batal').focus();
+    } else if (window.confirm('Kode tiket dan PIN di layar ini akan hilang. Kosongkan formulir?')) {
+      aturUlang();
+    }
+  }
+
+  function aturUlang() {
+    $('aj-form').reset();
+    berkas = null;
+    gambarBerkas();
+    if (penanda && peta) { peta.removeLayer(penanda); penanda = null; }
+    teks($('aj-titik-status'), 'Belum ada titik yang ditandai.');
+    URUTAN.forEach(function (k) { setelGalat(k, ''); });
+    tampilkanRingkasan([]);
+    tersentuh = {};
+    sudahKirim = false;
+    skemaKini = null;
+    kunciSkemaKini = '';
+    UI.keranjang.kosongkan();
+    UI.keranjang.periode = { mulai: '', selesai: '' };
+    jadwalkanSkema(true);
+    perbaruiLama();
+    perbaruiKeperluan();
+    perbaruiKirim();
+    gambarKeranjang();
+    jadwalkanKatalog(true);
+    perbaruiLangkah();
+    $('aj-sukses').hidden = true;
+    kosongkan($('aj-sukses'));
+    $('aj-wadah').hidden = false;
+    window.scrollTo(0, 0);
+    var h1 = akar.querySelector('h1');
+    if (h1) { if (!h1.hasAttribute('tabindex')) h1.setAttribute('tabindex', '-1'); h1.focus(); }
+    UI.umumkan('Formulir sudah dikosongkan. Silakan isi permohonan baru.');
+  }
+
+  /* ---------- Penghitung karakter ---------- */
+
+  function perbaruiKeperluan() {
+    var n = $('aj-keperluan').value.length;
+    var h = $('aj-keperluan-hitung');
+    var dekat = n >= BATAS_KEPERLUAN * 0.9;
+    teks(h, angka(n) + ' dari ' + angka(BATAS_KEPERLUAN) + ' karakter');
+    h.setAttribute('data-dekat', dekat ? 'ya' : 'tidak');
+    if (dekat && !h._diumumkan) { h._diumumkan = true; UI.umumkan('Keperluan hampir mencapai batas ' + angka(BATAS_KEPERLUAN) + ' karakter.'); }
+    if (!dekat) h._diumumkan = false;
+  }
+
+  /* ---------- Membangun formulir ---------- */
+
+  function isiPilihan(sel, daftar, kosong) {
+    kosongkan(sel);
+    sel.appendChild(el('option', { value: '', text: kosong }));
+    (daftar || []).forEach(function (v) { sel.appendChild(el('option', { value: String(v), text: String(v) })); });
+  }
+
+  function bangun(d) {
+    awal = d || {};
+    tokenForm = awal.token_form || '';
+    tokenWaktu = Date.now();
+    var b = awal.batas || {};
+    if (Number(b.item) > 0) batasItem = Math.floor(Number(b.item));
+    if (Number(b.unggah_byte) > 0) batasByte = Number(b.unggah_byte);
+    hariPerSkema = b.hari_per_skema && typeof b.hari_per_skema === 'object' ? b.hari_per_skema : {};
+
+    var wadahKat = $('aj-kategori-daftar');
+    kosongkan(wadahKat);
+    (awal.kategori_peminjam || []).forEach(function (k, i) {
+      var id = 'aj-kat-' + String(k.kunci).replace(/[^A-Za-z0-9_-]/g, '');
+      if (i === 0) BIDANG.kategori_peminjam.fokus = id;
+      wadahKat.appendChild(el('label', { class: 'pilihan' }, [
+        el('input', { type: 'radio', name: 'kategori_peminjam', id: id, value: String(k.kunci) }),
+        el('span', { text: String(k.label || k.kunci) })
+      ]));
+    });
+    if (!(awal.kategori_peminjam || []).length) {
+      wadahKat.appendChild(el('p', { class: 'pesan pesan--galat', text: 'Daftar kategori peminjam belum termuat. Muat ulang halaman.' }));
+    }
+    isiPilihan($('aj-kejadian'), awal.jenis_kejadian, 'Pilih jenis kejadian');
+    isiPilihan($('aj-kecamatan'), awal.kecamatan, 'Pilih kecamatan');
+    teks($('aj-berkas-petunjuk'), 'PDF, JPG, atau PNG, paling besar ' + ukuran(batasByte) + '. Bila belum ada, permohonan tetap dapat dikirim.');
+    var hari = UI.hariIni();
+    $('aj-mulai').min = hari;
+    $('aj-selesai').min = hari;
+
+    var kontak = awal.kontak_publik ? String(awal.kontak_publik).trim() : '';
+    if (kontak) teks($('aj-tutup-kontak'), 'Untuk kebutuhan mendesak, hubungi BPBD Kabupaten Banjar: ' + kontak + '. Permohonan yang sudah terkirim tetap dapat dilacak.');
+
+    pasangPeristiwa();
+    dibangun = true;
+  }
+
+  function pasangPeristiwa() {
+    var form = $('aj-form');
+    form.addEventListener('submit', kirim);
+    $('aj-kirim').addEventListener('click', function (e) {
+      if ($('aj-kirim').getAttribute('aria-disabled') === 'true') {
+        e.preventDefault();
+        sudahKirim = true;
+        periksa('kategori_peminjam');
+        tampilkanRingkasan([{ nama: 'kategori_peminjam', pesan: BIDANG.kategori_peminjam.cek() || 'Kategori ini tidak dilayani lewat portal.' }], 'Permohonan belum dapat dikirim');
+      }
+    });
+
+    form.addEventListener('focusout', function (e) {
+      var nama = ID_KE_BIDANG[e.target.id] || (e.target.name === 'kategori_peminjam' ? 'kategori_peminjam' : '');
+      if (!nama || nama === 'items' || nama === 'berkas') return;
+      if (nama === 'kategori_peminjam') {
+        /* Fokus berpindah antar-radio dalam kelompok yang sama: tunggu sampai keluar kelompok. */
+        if (e.relatedTarget && e.relatedTarget.name === 'kategori_peminjam') return;
+        if (kategoriDipilih()) { tersentuh[nama] = true; periksa(nama); }
+        return;
+      }
+      if (nama === 'lat') {
+        if (e.relatedTarget && (e.relatedTarget.id === 'aj-lat' || e.relatedTarget.id === 'aj-lng')) return;
+      }
+      var adaIsi = nama === 'lat' ? !!(nilai('aj-lat') || nilai('aj-lng')) :
+        !!(e.target.value && String(e.target.value).trim() !== '');
+      if (adaIsi || tersentuh[nama] || $(BIDANG[nama].galat).textContent) {
+        if (adaIsi) tersentuh[nama] = true;
+        periksa(nama);
+      }
+      perbaruiLangkah();
+    });
+
+    form.addEventListener('input', function (e) {
+      var nama = ID_KE_BIDANG[e.target.id];
+      if (e.target.id === 'aj-keperluan') perbaruiKeperluan();
+      if (e.target.id === 'aj-instansi') jadwalkanSkema(false);
+      if (nama && nama !== 'items' && $(BIDANG[nama].galat).textContent) periksa(nama);
+      perbaruiLangkah();
+    });
+
+    form.addEventListener('change', function (e) {
+      var id = e.target.id;
+      if (e.target.name === 'kategori_peminjam') {
+        tersentuh.kategori_peminjam = true;
+        periksa('kategori_peminjam');
+        if ($('aj-ringkasan-judul').textContent === 'Permohonan belum dapat dikirim') $('aj-ringkasan').hidden = true;
+        jadwalkanSkema(true);
+        perbaruiKirim();
+      }
+      if (id === 'aj-mulai' || id === 'aj-selesai') {
+        perbaruiLama();
+        salinPeriode();
+        jadwalkanSkema(false);
+        jadwalkanKatalog(false);
+        if (id === 'aj-mulai' && nilai('aj-mulai') && !nilai('aj-selesai')) $('aj-selesai').min = nilai('aj-mulai');
+        if (nilai('aj-selesai') && (tersentuh.tanggal_selesai || $('aj-selesai-galat').textContent || id === 'aj-selesai')) {
+          tersentuh.tanggal_selesai = true;
+          periksa('tanggal_selesai');
+        }
+        if (id === 'aj-mulai') { tersentuh.tanggal_mulai = true; periksa('tanggal_mulai'); }
+      }
+      if (id === 'aj-kejadian' || id === 'aj-kecamatan') periksa(ID_KE_BIDANG[id]);
+      if (id === 'aj-lat' || id === 'aj-lng') titikDiketik();
+      if (id === 'aj-setuju') periksa('setuju_ketentuan');
+      if (id === 'aj-berkas') pilihBerkas();
+      perbaruiLangkah();
+    });
+
+    $('aj-peta-buka').addEventListener('click', bukaPeta);
+    $('aj-peta-hapus').addEventListener('click', hapusTitik);
+    $('aj-peta-tengah').addEventListener('click', function () {
+      if (!peta) return;
+      var c = peta.getCenter();
+      pasangTitik(c.lat, c.lng);
+      UI.umumkan($('aj-titik-status').textContent);
+    });
+    $('aj-berkas-hapus').addEventListener('click', hapusBerkas);
+    $('aj-pilih-tambah').addEventListener('click', tambahDariPemilih);
+    $('aj-pilih-jumlah').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); tambahDariPemilih(); }
+    });
+    akar.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('aj-jumlah')) {
+        e.preventDefault();
+        ubahJumlah(e);
+      }
+    });
+
+    var dlg = $('aj-dlg-baru');
+    $('aj-dlg-batal').addEventListener('click', function () { dlg.close(); });
+    $('aj-dlg-ya').addEventListener('click', function () { pembukaDialog = null; dlg.close(); aturUlang(); });
+    dlg.addEventListener('close', function () {
+      if (pembukaDialog && document.body.contains(pembukaDialog)) pembukaDialog.focus();
+      pembukaDialog = null;
+    });
+
+    UI.keranjang.pada(function () {
+      if (ubahSendiri) return;
+      var p = UI.keranjang.periode;
+      if (p.mulai !== nilai('aj-mulai') || p.selesai !== nilai('aj-selesai')) ambilPeriode();
+      gambarKeranjang();
+      if ($('aj-barang-galat').textContent) periksa('items');
+      perbaruiLangkah();
+    });
+  }
+
+  function ambilPeriode() {
+    var p = UI.keranjang.periode;
+    var berubah = false;
+    if (p.mulai && tanggalSah(p.mulai) && p.mulai !== nilai('aj-mulai')) { $('aj-mulai').value = p.mulai; berubah = true; }
+    if (p.selesai && tanggalSah(p.selesai) && p.selesai !== nilai('aj-selesai')) { $('aj-selesai').value = p.selesai; berubah = true; }
+    if (berubah) {
+      perbaruiLama();
+      jadwalkanSkema(false);
+      jadwalkanKatalog(false);
+      if ($('aj-mulai-galat').textContent) periksa('tanggal_mulai');
+      if ($('aj-selesai-galat').textContent) periksa('tanggal_selesai');
+    }
+  }
+
+  function tampil() {
+    var wAwal = $('aj-awal');
+    if (!dibangun) UI.keadaan(wAwal, 'memuat', 'Menyiapkan formulir…');
+    UI.awal.then(function (d) {
+      if (!dibangun) bangun(d);
+      UI.keadaan(wAwal, '');
+      if (awal.portal_aktif === false && $('aj-sukses').hidden) {
+        $('aj-tutup').hidden = false;
+        $('aj-wadah').hidden = true;
+        return;
+      }
+      $('aj-tutup').hidden = true;
+      if (!$('aj-sukses').hidden) return;
+      $('aj-wadah').hidden = false;
+      ambilPeriode();
+      perbaruiLama();
+      perbaruiKeperluan();
+      gambarKeranjang();
+      jadwalkanKatalog(true);
+      jadwalkanSkema(true);
+      perbaruiKirim();
+      perbaruiLangkah();
+      if (peta) peta.invalidateSize();
+    });
+  }
+
+  UI.daftar('ajukan', { judul: 'Ajukan permohonan', tampil: tampil });
+});
+</script>
