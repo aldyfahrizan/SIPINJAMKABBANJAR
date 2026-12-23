@@ -37,16 +37,15 @@ function repoNilai_(v) {
 
 /**
  * Nilai yang aman dikirim ke sel. Awalan kutip tunggal membuat Sheets menyimpan isi sel
- * sebagai teks apa adanya (kutipnya sendiri tidak ikut tersimpan):
- * - teks berawalan = + - @ (setelah spasi/tab/CR) agar tidak dijalankan sebagai rumus;
- * - teks mirip angka yang akan rusak bila dijadikan angka oleh Sheets (nol di depan pada
- *   nomor telepon, NIP 18 digit yang melampaui ketelitian angka).
+ * sebagai teks apa adanya (kutipnya sendiri tidak ikut tersimpan). Semua teks diberi kutip:
+ * tanpa itu Sheets menjalankan teks berawalan = + - @ sebagai rumus, dan mengubah teks mirip
+ * tanggal, jam, persen, atau angka ("1/2", "08.30", "Mei 2026") sehingga isi aslinya hilang.
  * Angka sah seperti -3.4135 dikirim sebagai angka, tanpa kutip.
  */
 function repoAmanSel_(v) {
   v = repoNilai_(v);
   if (typeof v !== 'string') return v;
-  return /^\s*[=+\-@]/.test(v) || /^-?\d+(\.\d+)?$/.test(v) ? "'" + v : v;
+  return v === '' ? '' : "'" + v;
 }
 
 function repoGalatStruktur_(nama) {

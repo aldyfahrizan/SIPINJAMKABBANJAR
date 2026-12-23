@@ -330,12 +330,10 @@ function notifPesanAdminBaru_(pinjam, jumlahBaris, konteks) {
 
 /** Konteks pesan dari PENGATURAN dan URL Web App. */
 function pengingatKonteks_() {
-  var url = '';
-  try { url = ScriptApp.getService().getUrl() || ''; } catch (err) { url = ''; }
   return {
     nama_instansi: pengaturanGet_('NAMA_INSTANSI', ''),
     kontak_publik: pengaturanGet_('KONTAK_PUBLIK', ''),
-    url_portal: url
+    url_portal: urlPortal_()
   };
 }
 

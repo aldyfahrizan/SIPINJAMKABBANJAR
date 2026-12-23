@@ -50,6 +50,9 @@ function pastikanSheet_(kunci) {
   if (!nama || !kolom) throw new Error('Tabel tidak dikenal: ' + kunci);
   var ss = getSpreadsheet_();
   var sheet = ss.getSheetByName(nama) || ss.insertSheet(nama);
+  // Sheet baru di Google hanya 26 kolom; getRange di luar itu melempar galat.
+  var kurang = kolom.length - sheet.getMaxColumns();
+  if (kurang > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), kurang);
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(kolom);
   } else {
@@ -78,6 +81,13 @@ function pastikanFolder_() {
   var props = PropertiesService.getScriptProperties();
   var akar = folderTersimpan_(props, 'ROOT');
   if (!akar) {
+    // Drive memberi galat yang sama untuk "dihapus" dan "tidak punya akses". Membuat folder baru di sini
+    // akan memutus folder milik pemilik, jadi berhenti dan minta orang yang memutuskan.
+    if (props.getProperty(SIPAKAT.PROP.FOLDER_PREFIX + 'ROOT')) {
+      throw new Error('Folder Drive "' + SIPAKAT.FOLDERS.ROOT + '" sudah tercatat tetapi tidak bisa dibuka dari akun ini. ' +
+        'Minta pemilik membagikan folder itu sebagai Editor, lalu ulangi. Bila folder memang sudah dihapus permanen, ' +
+        'hapus properti ' + SIPAKAT.PROP.FOLDER_PREFIX + 'ROOT di Script Properties, lalu ulangi.');
+    }
     var drive = DriveApp.getRootFolder();
     var ketemu = drive.getFoldersByName(SIPAKAT.FOLDERS.ROOT);
     akar = ketemu.hasNext() ? ketemu.next() : drive.createFolder(SIPAKAT.FOLDERS.ROOT);
@@ -104,6 +114,7 @@ function pengaturanBawaan_(emailAdmin) {
     ['KONTAK_PUBLIK', '', 'Kontak kantor yang ditampilkan di portal publik. Jangan isi nomor pribadi.'],
     ['EMAIL_ADMIN', emailAdmin || '', 'Alamat email penerima pemberitahuan permohonan baru dan pengingat jatuh tempo.'],
     ['PORTAL_AKTIF', 'TRUE', 'TRUE = portal menerima permohonan. FALSE = portal ditutup sementara.'],
+    ['URL_PORTAL', '', 'Alamat portal publik (berakhiran /exec) dari hasil penerapan Web App. Dipakai di email ke pemohon.'],
     ['STATUS_SIAGA_KARHUTLA', SIPAKAT.STATUS_SIAGA[0], 'Pilihan: ' + SIPAKAT.STATUS_SIAGA.join(', ') +
       '. Selain Normal, cadangan siaga alat kritis karhutla ditahan di gudang.'],
     ['HARI_PENGINGAT', '3', 'Pengingat dikirim sekian hari sebelum tanggal selesai peminjaman.'],
@@ -231,13 +242,22 @@ function seedContoh() {
 
 /** Pemicu berkala: scan BA tiap 15 menit, pengingat jatuh tempo tiap hari jam 07 (zona waktu proyek). */
 function pasangPemicuOtomatis() {
-  requireAdmin_();
+  var email = requireAdmin_();
+  // getProjectTriggers hanya memuat pemicu akun ini; pemicu akun lain tidak terlihat dan akan menjadi ganda.
+  var props = PropertiesService.getScriptProperties();
+  var pemasang = props.getProperty(SIPAKAT.PROP.PEMASANG_PEMICU);
+  if (pemasang && pemasang !== email) {
+    throw new Error('Pemicu otomatis sudah dipasang oleh ' + pemasang + '. Minta akun itu yang memasang ulang. ' +
+      'Bila akun itu tidak dipakai lagi, hapus pemicunya dari akun tersebut dan hapus properti ' +
+      SIPAKAT.PROP.PEMASANG_PEMICU + ' di Script Properties, lalu ulangi.');
+  }
   var penangan = ['scanBaFolder', 'pengingatHarian'];
   ScriptApp.getProjectTriggers().forEach(function (pemicu) {
     if (penangan.indexOf(pemicu.getHandlerFunction()) !== -1) ScriptApp.deleteTrigger(pemicu);
   });
   ScriptApp.newTrigger('scanBaFolder').timeBased().everyMinutes(15).create();
   ScriptApp.newTrigger('pengingatHarian').timeBased().everyDays(1).atHour(7).create();
+  props.setProperty(SIPAKAT.PROP.PEMASANG_PEMICU, email);
   logAksi_('PASANG_PEMICU', 'SISTEM', '', penangan.join(', '));
   return { ok: true, pesan: 'Pemicu otomatis terpasang: scan BA tiap 15 menit dan pengingat harian jam 07.00 WITA.' };
 }

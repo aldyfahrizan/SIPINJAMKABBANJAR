@@ -77,11 +77,12 @@ function menuJalankanPengingat() {
 
 function menuBukaPortal() {
   requireAdmin_();
-  var url = menuUrlPortal_();
+  var url = urlPortal_();
   var teks = url
     ? 'Buka portal publik\n\nAlamat portal publik:\n' + url + '\n\nSalin alamat ini ke peramban, atau bagikan ke pemohon.'
     : 'Buka portal publik\n\nPortal publik belum punya alamat. Terbitkan dulu lewat Apps Script: Terapkan, Penerapan baru, ' +
-      'jenis Aplikasi web (jalankan sebagai Saya, akses Siapa saja). Setelah itu pilih menu ini lagi.';
+      'jenis Aplikasi web (jalankan sebagai Saya, akses Siapa saja). Salin alamat berakhiran /exec ke URL_PORTAL ' +
+      'di tab Pengaturan panel admin, lalu pilih menu ini lagi.';
   SpreadsheetApp.getUi().alert(teks);
 }
 
@@ -99,8 +100,8 @@ function menuBantuan() {
     '4. Pasang pemicu otomatis: pengingat jatuh tempo harian dan pindai folder BA tiap 15 menit.',
     '5. Buka portal publik: alamat portal untuk pemohon.',
     '',
-    'Menu ini hanya bisa dipakai akun admin SIPAKAT. Akun admin tambahan diatur di Script Properties dengan kunci ' +
-      SIPAKAT.PROP.ADMIN_EMAILS + ' (pisahkan dengan koma).'
+    'Semua akun yang diberi akses Editor pada spreadsheet ini dapat memakai menu SIPAKAT, jadi beri akses Editor hanya ' +
+      'kepada admin. Admin tambahan juga memerlukan akses Editor pada folder Drive "' + SIPAKAT.FOLDERS.ROOT + '".'
   ].join('\n'));
 }
 
@@ -185,18 +186,6 @@ function menuRingkasPengingat_(h) {
   return baris.join('\n');
 }
 
-/** Alamat Web App bila sudah diterbitkan dan berupa http(s); selain itu ''. */
-function menuUrlPortal_() {
-  var url = '';
-  try {
-    url = ScriptApp.getService().getUrl() || '';
-  } catch (e) {
-    url = '';
-  }
-  url = String(url);
-  return /^https?:\/\/[^\s]+$/i.test(url) ? url : '';
-}
-
 // ------------------------------------------------------------------ data panel admin
 
 /** Konfigurasi untuk klien admin. Salinan, jadi klien tidak bisa mengubah SIPAKAT. */
@@ -206,7 +195,7 @@ function adminAwal() {
     'JENIS_KEJADIAN', 'KECAMATAN', 'JENIS_DOK', 'STATUS_SIAGA'];
   var konfig = {};
   kunci.forEach(function (k) { konfig[k] = JSON.parse(JSON.stringify(SIPAKAT[k])); });
-  return { konfig: konfig, pengguna: pengguna || '', url_portal: menuUrlPortal_() };
+  return { konfig: konfig, pengguna: pengguna || '', url_portal: urlPortal_() };
 }
 
 /** 'yyyy-MM-dd' atau Date -> 'yyyy-MM-dd'; selain itu ''. */

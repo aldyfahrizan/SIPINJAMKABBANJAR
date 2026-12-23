@@ -117,6 +117,7 @@ function baImpor_(ba, berkas) {
 
     var catatan = ['Impor scan BA nomor ' + ba.nomor_ba + ' (' + BA_LABEL_JENIS_[ba.jenis_ba] + ', tanggal ' +
       (ba.tanggal_ba || '[VERIFIKASI: tanggal BA]') + ', keyakinan ' + ba.keyakinan + ').'];
+    if (!ba.items.length) catatan.push('[VERIFIKASI: daftar barang tidak terbaca dari scan, isi manual]');
     if (takCocok.length) catatan.push('Barang belum cocok dengan aset: ' + takCocok.join('; ') + '.');
     if (!sejalan) {
       catatan.push('[VERIFIKASI: skema; judul ' + BA_LABEL_JENIS_[ba.jenis_ba] + ' belum dapat dipastikan sejalan ' +

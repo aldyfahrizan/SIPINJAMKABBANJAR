@@ -103,6 +103,8 @@ function nilaiSel(v, teksPolos) {
     const d = new Date(Date.UTC(+t[1], +t[2] - 1, +t[3]) - 8 * 3600 * 1000);
     if (formatTanggal(d, 'Asia/Makassar', 'yyyy-MM-dd') === v.trim()) return d;
   }
+  // Sheets juga menafsirkan d/m, d/m/y, jam, dan persen; di sini cukup ditandai rusak agar tes menangkapnya.
+  if (/^\d{1,4}[\/-]\d{1,2}([\/-]\d{1,4})?$|^\d{1,2}[:]\d{2}(:\d{2})?$|^\d+(\.\d+)?%$/.test(v.trim())) return new Date(0);
   return v;
 }
 
@@ -157,7 +159,7 @@ function bungkusSpreadsheet(k, data) {
       if (data.sheets.some((x) => x.nama === nama)) {
         throw new Error('Sheet dengan nama "' + nama + '" sudah ada. Masukkan nama lain.');
       }
-      const s = { nama, baris: [], format: {}, beku: 0 };
+      const s = { nama, baris: [], format: {}, beku: 0, kolomMaks: 26 };
       data.sheets.push(s);
       return bungkusSheet(s);
     }
@@ -199,6 +201,12 @@ function bungkusSheet(s) {
     getName: () => s.nama,
     getLastRow: () => barisTerakhir(s),
     getLastColumn: () => kolomTerakhir(s),
+    getMaxColumns: () => s.kolomMaks,
+    insertColumnsAfter(sesudah, jumlah) {
+      if (sesudah !== s.kolomMaks) throw new Error('Pratinjau: insertColumnsAfter hanya diemulasikan di ujung kanan.');
+      s.kolomMaks += jumlah;
+      return sheet;
+    },
     getRange(r, c, nr, nc) {
       if (nr === undefined) nr = 1;
       if (nc === undefined) nc = 1;
@@ -208,6 +216,7 @@ function bungkusSheet(s) {
         }
       });
       if (r < 1 || c < 1 || nr < 1 || nc < 1) throw new Error('Koordinat atau dimensi rentang tidak sah: ' + [r, c, nr, nc].join(', '));
+      if (c + nc - 1 > s.kolomMaks) throw new Error('Koordinat rentang berada di luar dimensi sheet.');
       return bungkusRange(s, r, c, nr, nc);
     },
     getDataRange() {
@@ -216,6 +225,7 @@ function bungkusSheet(s) {
     appendRow(nilai) {
       if (!Array.isArray(nilai)) throw new Error('Sheet.appendRow: parameter harus array');
       const r = barisTerakhir(s) + 1;
+      s.kolomMaks = Math.max(s.kolomMaks, nilai.length);
       s.baris.length = Math.min(s.baris.length, r - 1);
       nilai.forEach((v, i) => tulisSel(s, r, i + 1, v));
       if (!nilai.length) tulisSel(s, r, 1, '');
@@ -612,7 +622,8 @@ function buatDocumentApp(k) {
       appendTable(baris) {
         const e = { tipe: 'tabel', baris: (baris || []).map((b) => b.map((x) => String(x))) };
         d.isi.push(e);
-        return ketat('Table', {});
+        const tabel = ketat('Table', { setBorderWidth(n) { e.garis = n; return tabel; } });
+        return tabel;
       },
       getText: () => teksDokumen(d),
       setMarginTop(n) { d.margin.atas = n; return body; },

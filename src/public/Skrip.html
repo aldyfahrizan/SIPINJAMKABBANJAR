@@ -13,7 +13,7 @@
 
   ANGGOTA SIPAKAT_UI
     panggil(namaFungsi, ...arg)  Promise hasil google.script.run. Gagal: Error dengan .message aman untuk
-                                 ditampilkan dan .kode 'SERVER' | 'WAKTU_HABIS' (30 detik) | 'TIDAK_TERSAMBUNG'.
+                                 ditampilkan dan .kode 'SERVER' | 'WAKTU_HABIS' (30 detik; publikAjukan 6 menit) | 'TIDAK_TERSAMBUNG'.
                                  Saat WAKTU_HABIS permintaan mungkin tetap sampai di server.
     daftar(nama, {judul, tampil(param)})   nama: beranda | katalog | skema | ajukan | lacak.
     buka(nama, param)            pindah halaman. param = objek datar, nilainya dijadikan teks, ikut ke
@@ -61,6 +61,8 @@
   };
   var NAMA_SITUS = 'SIPAKAT BPBD Kabupaten Banjar';
   var BATAS_TUNGGU_MS = 30000;
+  // Jawaban publikAjukan memuat PIN yang hanya dikirim sekali; tunggu sampai batas eksekusi Apps Script.
+  var BATAS_TUNGGU_KHUSUS = { publikAjukan: 360000 };
   var SIAGA_AKTIF = ['Siaga Darurat', 'Tanggap Darurat'];
   var KUNCI_RAHASIA = ['pin'];
   var PESAN_UMUM = 'Terjadi gangguan di server. Coba lagi beberapa saat lagi.';
@@ -273,8 +275,10 @@
     else if (err && typeof err.message === 'string') mentah = err.message;
     var nama = (err && typeof err === 'object' && err.name) ? String(err.name) : 'Error';
     var teknis = /(?:Type|Reference|Syntax|Range|Script|Eval|URI)Error|Exception|\bat\s+\S+\s*\(|\.gs\b|\bline\s+\d+|is not (?:a function|defined)|Cannot read|undefined|\bnull\b|https?:\/\/|<[a-z!\/]|\bService\b|Authorization|script\.google|[A-Z][a-z]+App\b|[{}]/;
-    if (!mentah || nama !== 'Error' || teknis.test(mentah)) return PESAN_UMUM;
-    mentah = mentah.replace(/^Error:\s*/i, '').trim();
+    // Di Google, galat dari server bernama ScriptError; pesannya tetap pesan yang ditulis server.
+    for (var i = 0; i < 3; i++) mentah = mentah.replace(/^\s*(?:Uncaught\s+)?(?:ScriptError|Error)\s*:\s*/i, '');
+    if (!mentah || (nama !== 'Error' && nama !== 'ScriptError') || teknis.test(mentah)) return PESAN_UMUM;
+    mentah = mentah.trim();
     if (!mentah || mentah.length > 240) return PESAN_UMUM;
     return mentah;
   }
@@ -295,9 +299,10 @@
         tolak(galat('Halaman ini tidak tersambung ke server SIPAKAT. Muat ulang halaman, lalu coba lagi.', 'TIDAK_TERSAMBUNG'));
         return;
       }
+      var batas = BATAS_TUNGGU_KHUSUS[namaFungsi] || BATAS_TUNGGU_MS;
       jam = setTimeout(function () {
-        akhiri(tolak, galat('Server belum menjawab setelah 30 detik. Periksa sambungan internet Anda, lalu coba lagi.', 'WAKTU_HABIS'));
-      }, BATAS_TUNGGU_MS);
+        akhiri(tolak, galat('Server belum menjawab setelah ' + Math.round(batas / 1000) + ' detik. Periksa sambungan internet Anda, lalu coba lagi.', 'WAKTU_HABIS'));
+      }, batas);
       try {
         var pelari = run
           .withSuccessHandler(function (hasil) { akhiri(selesai, hasil); })

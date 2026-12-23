@@ -147,7 +147,8 @@ var SIPAKAT = {
     SPREADSHEET_ID: 'SPREADSHEET_ID',
     ADMIN_EMAILS: 'ADMIN_EMAILS',
     FOLDER_PREFIX: 'FOLDER_',
-    GARAM: 'GARAM_TIKET'
+    GARAM: 'GARAM_TIKET',
+    PEMASANG_PEMICU: 'PEMASANG_PEMICU'
   },
 
   PETA: { LAT: -3.4135, LNG: 114.8490, ZOOM: 11 },
@@ -192,6 +193,19 @@ function requireAdmin_() {
   var admins = raw.split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(String);
   if (email === owner || admins.indexOf(email) !== -1) return email;
   throw new Error('Akses ditolak untuk ' + email);
+}
+
+/**
+ * Alamat portal publik: pengaturan URL_PORTAL, lalu alamat dari Apps Script sebagai cadangan; '' bila tidak ada.
+ * getUrl() dari menu, dialog, atau pemicu bisa mengembalikan alamat /dev yang hanya terbuka bagi editor.
+ */
+function urlPortal_() {
+  var url = pengaturanGet_('URL_PORTAL', '');
+  if (!url) {
+    try { url = ScriptApp.getService().getUrl() || ''; } catch (e) { url = ''; }
+  }
+  url = String(url).trim();
+  return /^https?:\/\/\S+$/i.test(url) && !/\/dev$/i.test(url) ? url : '';
 }
 
 /** Date atau string -> 'yyyy-MM-dd' (WITA). */

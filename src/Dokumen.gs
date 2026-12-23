@@ -181,7 +181,7 @@ function dokumenRender_(dok, nama) {
         for (var i = 0; i < b.pihak.length; i += 2) {
           baris.push([dokTtdTeks_(b.pihak[i]), b.pihak[i + 1] ? dokTtdTeks_(b.pihak[i + 1]) : '']);
         }
-        body.appendTable(baris);
+        body.appendTable(baris).setBorderWidth(0);
       }
     });
     var url = doc.getUrl();

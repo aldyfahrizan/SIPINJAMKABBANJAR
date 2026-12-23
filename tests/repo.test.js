@@ -45,8 +45,12 @@ function buatSheet(nama) {
       sheet.grid.forEach((b) => (b || []).forEach((c, i) => { if (c !== '' && c != null) maks = Math.max(maks, i + 1); }));
       return maks;
     },
+    kolomMaks: 26, // ukuran bawaan sheet baru di Google
+    getMaxColumns() { return sheet.kolomMaks; },
+    insertColumnsAfter(sesudah, n) { assert.equal(sesudah, sheet.kolomMaks); sheet.kolomMaks += n; },
     getRange(r, c, nr, nc) {
       nr = nr || 1; nc = nc || 1;
+      if (c + nc - 1 > sheet.kolomMaks) throw new Error('Koordinat rentang berada di luar dimensi sheet.');
       const baca = () => {
         const out = [];
         for (let i = 0; i < nr; i++) {
@@ -363,11 +367,11 @@ test('penjaga rumus: awalan = + - @ diberi kutip, angka sah tidak', () => {
   assert.equal(mentah('kecamatan'), "'-");
   assert.equal(mentah('desa'), "'@SUM(A1)");
   assert.equal(mentah('alamat'), "' \t\r=1+1");
-  assert.equal(mentah('keterangan'), kasus.keterangan, 'tanda di tengah teks dibiarkan');
+  assert.equal(mentah('keterangan'), "'" + kasus.keterangan, 'semua teks dikirim sebagai teks');
   assert.equal(mentah('lat'), -3.4135, 'teks angka negatif bukan rumus: dikirim sebagai angka, tanpa kutip');
   assert.equal(a.lat, -3.4135);
   assert.equal(mentah('lng'), 114.849, 'number tidak disentuh');
-  assert.equal(mentah('id'), 'LOK-000001');
+  assert.equal(mentah('id'), "'LOK-000001");
   assert.equal(s.rumus.length, 0, 'tidak ada sel yang ditafsir sebagai rumus');
 
   // yang dikembalikan dan yang dibaca ulang = teks asli, tanpa kutip
@@ -427,7 +431,8 @@ test('tanggal: Date dari sheet dibaca sebagai teks yyyy-MM-dd', () => {
   const a = g.repoInsert_('PEMINJAMAN', { tanggal_mulai: '2026-12-20', tanggal_selesai: new Date('2026-12-25T03:00:00Z') });
   assert.equal(a.tanggal_selesai, '2026-12-25');
   const kol = g.SIPAKAT.HEADERS.PEMINJAMAN;
-  assert.ok(d.sheets.PEMINJAMAN.grid[1][kol.indexOf('tanggal_mulai')] instanceof Date, 'tiruan Sheets menyimpan Date');
+  assert.equal(d.sheets.PEMINJAMAN.grid[1][kol.indexOf('tanggal_mulai')], '2026-12-20', 'tersimpan sebagai teks');
+  d.sheets.PEMINJAMAN.grid[1][kol.indexOf('tanggal_mulai')] = new Date('2026-12-20T00:00:00+08:00'); // diketik admin di sheet
   g.repoInvalidate_();
   const b = g.repoGetById_('PEMINJAMAN', a.id);
   assert.equal(b.tanggal_mulai, '2026-12-20');
@@ -565,7 +570,7 @@ test('setupSipakat: membuat sheet, folder, pengaturan bawaan, garam', () => {
   assert.equal(d.props.GARAM_TIKET, 'uuid-1uuid-2');
 
   // pengaturan bawaan (kontrak bagian 7)
-  const wajib = ['NAMA_INSTANSI', 'ALAMAT_KANTOR', 'KONTAK_PUBLIK', 'EMAIL_ADMIN', 'PORTAL_AKTIF', 'STATUS_SIAGA_KARHUTLA',
+  const wajib = ['NAMA_INSTANSI', 'ALAMAT_KANTOR', 'KONTAK_PUBLIK', 'EMAIL_ADMIN', 'PORTAL_AKTIF', 'URL_PORTAL', 'STATUS_SIAGA_KARHUTLA',
     'HARI_PENGINGAT', 'MAKS_HARI_PENEMPATAN', 'MAKS_PERMOHONAN_PER_JAM', 'NAMA_KEPALA_PELAKSANA', 'NIP_KEPALA_PELAKSANA',
     'NAMA_PENGELOLA_BARANG', 'NIP_PENGELOLA_BARANG', 'JABATAN_PENGELOLA_BARANG', 'NAMA_PETUGAS_BPBD', 'NIP_PETUGAS_BPBD',
     'JABATAN_PETUGAS_BPBD'].concat(Object.keys(g.SIPAKAT.FORMAT_NOMOR).map((k) => 'FORMAT_NOMOR_' + k));
@@ -622,6 +627,38 @@ test('setupSipakat: memakai ulang folder bernama sama dan membuat ulang bila id 
   assert.equal(d.folder.filter((f) => f.nama === g.SIPAKAT.FOLDERS.ROOT).length, 1);
   assert.equal(d.folder.filter((f) => f.nama === g.SIPAKAT.FOLDERS.DOKUMEN).length, 1);
   assert.notEqual(d.props.FOLDER_DOKUMEN, 'F-sudah-dihapus');
+});
+
+test('setupSipakat: berhenti bila folder akar tercatat tetapi tidak bisa dibuka, tanpa membuat atau menimpa apa pun', () => {
+  const d = buatDunia();
+  d.props.FOLDER_ROOT = 'F-milik-akun-lain';
+  d.props.FOLDER_DOKUMEN = 'F-dokumen-pemilik';
+  assert.throws(() => d.g.setupSipakat(), /tidak bisa dibuka dari akun ini/);
+  assert.equal(d.props.FOLDER_ROOT, 'F-milik-akun-lain');
+  assert.equal(d.props.FOLDER_DOKUMEN, 'F-dokumen-pemilik');
+  assert.equal(d.folder.length, 0);
+});
+
+test('pastikanSheet_: sheet lama 26 kolom dilebarkan sebelum header di kolom ke-27 dan seterusnya diisi', () => {
+  const d = buatDunia();
+  const g = d.g;
+  const kol = g.SIPAKAT.HEADERS.PEMINJAMAN;
+  assert.ok(kol.length > 26);
+  const s = d.ss.insertSheet(g.SIPAKAT.SHEETS.PEMINJAMAN);
+  s.appendRow(kol.slice(0, 20));
+  g.pastikanSheet_('PEMINJAMAN');
+  assert.deepEqual(polos(s.grid[0]), polos(kol));
+});
+
+test('teks mirip tanggal, jam, dan persen kembali persis seperti ditulis', () => {
+  const d = siap();
+  const teks = { nama_lokasi: '1/2', desa: '08:30', alamat: '50%', keterangan: 'Mei 2026' };
+  const a = d.g.repoInsert_('LOKASI', teks);
+  const kol = d.g.SIPAKAT.HEADERS.LOKASI;
+  const mentah = d.sheets.LOKASI.mentah[d.sheets.LOKASI.mentah.length - 1];
+  Object.keys(teks).forEach((k) => assert.equal(mentah[kol.indexOf(k)], "'" + teks[k], k));
+  d.g.repoInvalidate_();
+  Object.keys(teks).forEach((k) => assert.equal(d.g.repoGetById_('LOKASI', a.id)[k], teks[k], k));
 });
 
 test('getSpreadsheet_: memakai SPREADSHEET_ID; tanpa spreadsheet memberi galat yang jelas', () => {
@@ -766,6 +803,15 @@ test('pasangPemicuOtomatis: membuang pemicu lama kedua penangan lalu memasang ul
   assert.equal(ingat.length, 1);
   assert.deepEqual(scan[0].jadwal, { menit: 15 });
   assert.deepEqual(ingat[0].jadwal, { hari: 1, jam: 7 });
+});
+
+test('pasangPemicuOtomatis: akun kedua ditolak agar pemicu tidak ganda', () => {
+  const d = siap();
+  d.g.pasangPemicuOtomatis();
+  const jumlah = d.pemicu.length;
+  d.email = d.pemilik = 'admin2@contoh.test';
+  assert.throws(() => d.g.pasangPemicuOtomatis(), /sudah dipasang oleh admin@contoh\.test/);
+  assert.equal(d.pemicu.length, jumlah);
 });
 
 test('appsscript.json sesuai kebutuhan web app', () => {

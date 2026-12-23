@@ -23,6 +23,12 @@ for (const nama of Object.keys(HARAPAN)) {
   });
 }
 
+test('parseBaText: ganti baris \\r (gaya DocumentApp) memberi hasil yang sama', () => {
+  for (const nama of Object.keys(HARAPAN)) {
+    assert.deepEqual(polos(P.parseBaText(bacaFix(nama).replace(/\r?\n/g, '\r'))), HARAPAN[nama], nama);
+  }
+});
+
 test('fixture 5 (scan rusak) dan 6 (bukan BA) berkeyakinan rendah', () => {
   assert.ok(P.parseBaText(bacaFix('ba-5.txt')).keyakinan < 0.5);
   const undangan = P.parseBaText(bacaFix('ba-6.txt'));

@@ -31,7 +31,7 @@ const SKRIP_KLIEN = `(function () {
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j.ok) { if (o.sukses) o.sukses(j.hasil, o.objek); }
-        else gagal(new Error(j.galat));
+        else { var g = new Error(j.galat); g.name = 'ScriptError'; gagal(g); }
       }, function (e) { gagal(new Error('Gagal menghubungi server pratinjau: ' + (e && e.message))); });
   }
   function lokasi() {

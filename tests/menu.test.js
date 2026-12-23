@@ -330,6 +330,12 @@ test('bukaAdmin: templat admin/App sebagai dialog modal 1100 x 700', () => {
   assert.ok(catat.dialog.judul.length > 3);
 });
 
+test('urlPortal_: URL_PORTAL menang atas alamat dari Apps Script', () => {
+  const { c } = siapkan({}, { url: 'https://script.google.com/macros/s/LAIN/exec' });
+  c.pengaturanSet_('URL_PORTAL', 'https://script.google.com/macros/s/RESMI/exec');
+  assert.equal(c.urlPortal_(), 'https://script.google.com/macros/s/RESMI/exec');
+});
+
 // ---------------------------------------------------------------- adminAwal
 
 test('adminAwal: konfig persis sebelas kunci kontrak, pengguna, dan url_portal', () => {
@@ -348,6 +354,7 @@ test('adminAwal: url_portal kosong bila layanan web belum diterbitkan atau alama
   assert.equal(siapkan({}, { urlGagal: true }).c.adminAwal().url_portal, '');
   assert.equal(siapkan({}, { url: null }).c.adminAwal().url_portal, '');
   assert.equal(siapkan({}, { url: 'javascript:alert(1)' }).c.adminAwal().url_portal, '');
+  assert.equal(siapkan({}, { url: 'https://script.google.com/macros/s/CONTOH/dev' }).c.adminAwal().url_portal, '', '/dev hanya terbuka bagi editor');
 });
 
 test('adminAwal: mengubah hasil tidak mengubah konstanta SIPAKAT', () => {

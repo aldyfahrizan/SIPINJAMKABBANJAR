@@ -1206,14 +1206,17 @@
     sedangKirim = true;
     sibuk(true);
     UI.umumkan('Mengirim permohonan. Mohon tunggu.');
+    var jamLama = setTimeout(function () { UI.umumkan('Masih mengirim. Jangan tutup halaman ini.'); }, 30000);
     siapkanToken().catch(function () { /* token lama tetap dicoba */ }).then(bacaBerkas).then(function (b) {
       return UI.panggil('publikAjukan', kumpulkan(b));
     }).then(function (h) {
+      clearTimeout(jamLama);
       sedangKirim = false;
       sibuk(false);
       if (h && h.ok === true && h.kode_tiket && h.pin) { sukses(h); return; }
       galatServer(h && h.galat && typeof h.galat === 'object' ? h.galat : { _umum: 'Server mengirim jawaban yang tidak lengkap. Coba kirim lagi.' });
     }, function (err) {
+      clearTimeout(jamLama);
       sedangKirim = false;
       sibuk(false);
       if (err && err.field === 'berkas') {
@@ -1222,7 +1225,7 @@
         return;
       }
       var pesan = err && err.kode === 'WAKTU_HABIS'
-        ? 'Server belum menjawab setelah 30 detik. Permohonan mungkin sudah tercatat. Tunggu beberapa menit sebelum mengirim lagi, atau hubungi BPBD Kabupaten Banjar.'
+        ? 'Server belum menjawab. Permohonan mungkin sudah tercatat. Tunggu beberapa menit sebelum mengirim lagi, atau hubungi BPBD Kabupaten Banjar.'
         : (err && err.message ? err.message : 'Permohonan belum terkirim. Periksa sambungan internet Anda, lalu coba lagi.');
       tampilkanRingkasan([{ nama: '', pesan: pesan + ' Isian Anda tetap tersimpan di halaman ini.' }], 'Permohonan belum terkirim');
     });

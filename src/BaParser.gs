@@ -281,7 +281,7 @@ function parseBaText(teks) {
     keperluan: '', lokasi_teks: '', tanggal_mulai: '', tanggal_selesai: '', items: [], keyakinan: 0
   };
   if (typeof teks !== 'string' || !teks.trim()) return hasil;
-  var bersih = baPerbaikiAngka_(teks.replace(/\r/g, ''));
+  var bersih = baPerbaikiAngka_(teks.replace(/\r\n?|\u000b|\u2028/g, '\n'));
   var baris = bersih.split('\n');
   var datar = bersih.replace(/\s+/g, ' ');
 

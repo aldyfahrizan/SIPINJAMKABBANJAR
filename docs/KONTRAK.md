@@ -263,7 +263,7 @@ Semua UI: tanpa kerangka kerja, tanpa CDN selain Leaflet (unpkg, dengan SRI) di 
 
 ## 6. API Google yang boleh dipakai (emulator pratinjau meniru persis daftar ini)
 - `SpreadsheetApp`: `openById`, `getActiveSpreadsheet`, `create`, `getUi` (`createMenu/addItem/addSeparator/addToUi`, `showModalDialog`, `alert`);
-  Spreadsheet: `getSheetByName`, `insertSheet`, `getId`, `getUrl`; Sheet: `getName`, `getLastRow`, `getLastColumn`,
+  Spreadsheet: `getSheetByName`, `insertSheet`, `getId`, `getUrl`; Sheet: `getName`, `getLastRow`, `getLastColumn`, `getMaxColumns`, `insertColumnsAfter`,
   `getRange(r,c,nr,nc)`, `getDataRange`, `appendRow`, `deleteRow`, `setFrozenRows`; Range: `getValues`, `setValues`, `getValue`, `setValue`, `setNumberFormat`.
 - `PropertiesService.getScriptProperties()`: `getProperty`, `setProperty`, `getProperties`, `deleteProperty`.
 - `CacheService.getScriptCache()`: `get`, `put(k, v, detik)`, `remove`.
@@ -278,7 +278,7 @@ Semua UI: tanpa kerangka kerja, tanpa CDN selain Leaflet (unpkg, dengan SRI) di 
   `getFoldersByName`, `createFolder`, `createFile(blob)`, `getFiles`, `getFilesByType`; File: `getId`, `getName`, `getUrl`, `getMimeType`,
   `getBlob`, `moveTo`, `setName`, `setSharing`, `setTrashed`, `getDateCreated`; `DriveApp.Access`, `DriveApp.Permission`; iterator `hasNext/next`.
 - `Drive.Files.copy(resource, fileId, opsi)` (Advanced Service v3) untuk OCR.
-- `DocumentApp`: `create(nama)`, `openById(id)`; Document: `getId`, `getUrl`, `getBody`, `saveAndClose`; Body: `appendParagraph`, `appendTable(rows)`,
+- `DocumentApp`: `create(nama)`, `openById(id)`; Document: `getId`, `getUrl`, `getBody`, `saveAndClose`; Body: `appendParagraph`, `appendTable(rows)` (Table: `setBorderWidth`),
   `appendListItem`, `getText`, `setMarginTop/Bottom/Left/Right`; Paragraph: `setHeading`, `setAlignment`, `setBold`, `editAsText`; `ParagraphHeading`, `HorizontalAlignment`.
 - `MailApp.sendEmail({to, subject, body, name})`, `MailApp.getRemainingDailyQuota()`.
 - `ScriptApp`: `getProjectTriggers`, `newTrigger(fn).timeBased()...create()`, `deleteTrigger`, `getService().getUrl()`; Trigger: `getHandlerFunction`, `getUniqueId`, `getEventType`; `ScriptApp.EventType.CLOCK`.
@@ -286,7 +286,7 @@ Semua UI: tanpa kerangka kerja, tanpa CDN selain Leaflet (unpkg, dengan SRI) di 
 Butuh API lain? Tulis di laporan akhir; jangan dipakai diam-diam.
 
 ## 7. PENGATURAN bawaan (dibuat `setupSipakat`)
-`NAMA_INSTANSI`, `ALAMAT_KANTOR`, `KONTAK_PUBLIK`, `EMAIL_ADMIN`, `PORTAL_AKTIF` (`TRUE`), `STATUS_SIAGA_KARHUTLA` (`Normal`),
+`NAMA_INSTANSI`, `ALAMAT_KANTOR`, `KONTAK_PUBLIK`, `EMAIL_ADMIN`, `PORTAL_AKTIF` (`TRUE`), `URL_PORTAL` (kosong), `STATUS_SIAGA_KARHUTLA` (`Normal`),
 `HARI_PENGINGAT` (`3`), `MAKS_HARI_PENEMPATAN` (`30`, kebijakan internal, usulan), `MAKS_PERMOHONAN_PER_JAM` (`20`),
 `NAMA_KEPALA_PELAKSANA`, `NIP_KEPALA_PELAKSANA`, `NAMA_PENGELOLA_BARANG`, `NIP_PENGELOLA_BARANG`,
 `JABATAN_PENGELOLA_BARANG` (`Sekretaris Daerah Kabupaten Banjar selaku Pengelola Barang Milik Daerah`),

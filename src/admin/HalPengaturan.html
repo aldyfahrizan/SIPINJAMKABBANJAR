@@ -256,7 +256,7 @@
     }
     var grup = [
       buatGrup('Instansi dan kontak', null, urut(['NAMA_INSTANSI', 'ALAMAT_KANTOR', 'KONTAK_PUBLIK', 'EMAIL_ADMIN'])),
-      buatGrup('Portal', null, urut(['PORTAL_AKTIF', 'MAKS_PERMOHONAN_PER_JAM', 'HARI_PENGINGAT', 'MAKS_HARI_PENEMPATAN'])),
+      buatGrup('Portal', null, urut(['PORTAL_AKTIF', 'URL_PORTAL', 'MAKS_PERMOHONAN_PER_JAM', 'HARI_PENGINGAT', 'MAKS_HARI_PENEMPATAN'])),
       buatGrup('Pejabat penanda tangan', 'Isian yang kosong dicetak sebagai titik-titik pada dokumen.',
         ambil(function (k) { return /^(NAMA|NIP|JABATAN)_/.test(k) && k !== 'NAMA_INSTANSI'; })),
       buatGrup('Format nomor dokumen', 'Penanda: {seq} nomor urut 3 digit, {romawi} bulan dalam angka Romawi, {tahun} tahun empat digit. Contoh dihitung dengan nomor urut 001 dan bulan ini.',

@@ -590,7 +590,7 @@ function dunia(opsi) {
     const body = {
       appendParagraph: (t) => elemenTeks('paragraf', t),
       appendListItem: (t) => elemenTeks('butir', t),
-      appendTable(rows) { d.elemen.push({ jenis: 'tabel', rows }); return {}; },
+      appendTable(rows) { const e = { jenis: 'tabel', rows }; d.elemen.push(e); return { setBorderWidth(n) { e.garis = n; } }; },
       setMarginTop(v) { d.margin.atas = v; return body; },
       setMarginBottom(v) { d.margin.bawah = v; return body; },
       setMarginLeft(v) { d.margin.kiri = v; return body; },
@@ -803,6 +803,7 @@ describe('dokumenBuat: penomoran dan berkas', () => {
       ['No', 'Nama Barang', 'Merk/Tipe', 'Jumlah', 'Satuan', 'Kondisi'],
       ['1', 'CONTOH Pompa | jinjing', 'CONTOH Merk T-9', '2', 'unit', 'Baik']
     ]);
+    assert.equal(tabel[1].garis, 0, 'tabel tanda tangan tanpa garis');
     const ttd = tabel[1].rows;
     assert.equal(ttd.length, 2);
     ttd.forEach((r) => assert.equal(r.length, 2));
