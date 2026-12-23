@@ -175,11 +175,13 @@ function setupSipakat() {
 
     logAksi_('SETUP', 'SISTEM', '', 'Setup awal versi ' + SIPAKAT.VERSI + '; pengaturan baru: ' + pengaturanBaru +
       '; peringatan: ' + peringatan.length);
+    var pesan = peringatan.length === 0
+      ? 'Setup selesai. Sheet, folder Drive, dan pengaturan bawaan sudah siap.'
+      : 'Setup selesai dengan ' + peringatan.length + ' peringatan struktur tabel.';
+    console.log('SETUP SIPAKAT: ' + pesan); // satu-satunya tanda bila dijalankan dari editor
     return {
       ok: peringatan.length === 0,
-      pesan: peringatan.length === 0
-        ? 'Setup selesai. Sheet, folder Drive, dan pengaturan bawaan sudah siap.'
-        : 'Setup selesai dengan ' + peringatan.length + ' peringatan struktur tabel.',
+      pesan: pesan,
       url_spreadsheet: ss.getUrl(),
       url_folder: akar.getUrl(),
       pengaturan_baru: pengaturanBaru,
