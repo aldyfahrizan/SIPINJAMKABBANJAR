@@ -1,0 +1,554 @@
+<!--
+  SIPAKAT portal publik: HalKatalog.html (pemilik: U1). Isi <section data-hal="katalog">.
+  Data: publikKatalog(mulai, selesai). Publik hanya melihat label Tersedia / Terbatas / Tidak tersedia,
+  tidak pernah angka stok. Barang dan paket yang dipilih masuk ke UI.keranjang (dipakai halaman Ajukan).
+-->
+<style>
+  section[data-hal="katalog"] .kt-periode { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 var(--j4); }
+  section[data-hal="katalog"] .kt-periode .bidang-ganda { flex: 1 1 24rem; }
+  section[data-hal="katalog"] .kt-periode .tombol { margin-bottom: var(--j4); }
+  section[data-hal="katalog"] .kt-periode-ket { margin: 0; }
+
+  section[data-hal="katalog"] .kt-saring { display: grid; grid-template-columns: 1fr; gap: 0 var(--j4); }
+  @media (min-width: 40rem) {
+    section[data-hal="katalog"] .kt-saring { grid-template-columns: minmax(0, 16rem) minmax(0, 24rem) auto; align-items: end; }
+    section[data-hal="katalog"] .kt-saring .tombol { margin-bottom: var(--j4); }
+  }
+  section[data-hal="katalog"] .kt-hitung { margin: 0 0 var(--j3); }
+
+  /* Kartu barang: foto 4:3 di atas, data di bawah. Di layar lebar foto mengecil ke kiri agar daftar padat. */
+  section[data-hal="katalog"] .kt-daftar { list-style: none; margin: 0 0 var(--j4); padding: 0; display: grid; gap: var(--j3); }
+  section[data-hal="katalog"] .kt-daftar > li { margin: 0; }
+  section[data-hal="katalog"] .kt-barang { display: grid; grid-template-columns: 1fr; gap: var(--j3); }
+  section[data-hal="katalog"] .kt-barang > * { margin: 0; }
+  section[data-hal="katalog"] .kt-foto { max-width: 14rem; }
+  @media (min-width: 40rem) {
+    section[data-hal="katalog"] .kt-barang { grid-template-columns: 9rem minmax(0, 1fr) minmax(15rem, 18rem); align-items: start; }
+    section[data-hal="katalog"] .kt-foto { max-width: none; }
+  }
+  section[data-hal="katalog"] .kt-info > * { margin: 0 0 var(--j1); }
+  section[data-hal="katalog"] .kt-info > :last-child { margin-bottom: 0; }
+  section[data-hal="katalog"] .kt-info h3 { margin-bottom: var(--j2); }
+
+  section[data-hal="katalog"] .kt-aksi { display: flex; flex-direction: column; gap: var(--j2); }
+  section[data-hal="katalog"] .kt-aksi > * { margin: 0; }
+  section[data-hal="katalog"] .kt-aksi .bidang { margin: 0; }
+  section[data-hal="katalog"] .kartu > .kt-aksi { max-width: 20rem; }
+  section[data-hal="katalog"] .kt-stepper { display: flex; align-items: stretch; }
+  section[data-hal="katalog"] .kt-stepper .tombol { flex: none; width: var(--sentuh); padding: 0; font-size: 1.25rem; }
+  section[data-hal="katalog"] .kt-stepper .tombol:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  section[data-hal="katalog"] .kt-stepper .tombol:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+  section[data-hal="katalog"] .kt-stepper input {
+    flex: 1 1 auto; width: 5rem !important; min-width: 0;
+    border-radius: 0 !important; border-left: 0 !important; border-right: 0 !important;
+    border-top: 2px solid var(--tinta) !important; border-bottom: 2px solid var(--tinta) !important;
+    text-align: center; font-weight: 700;
+  }
+  section[data-hal="katalog"] .kt-stepper input[aria-invalid="true"] { border-top-color: var(--bahaya) !important; border-bottom-color: var(--bahaya) !important; border-top-width: 3px !important; border-bottom-width: 3px !important; }
+  section[data-hal="katalog"] .kt-dalam { font-weight: 600; }
+  section[data-hal="katalog"] .kt-isi-paket { margin: 0; padding-left: 1.25rem; }
+
+  /* Bilah ringkasan permohonan: menempel di bawah layar hanya saat keranjang berisi. */
+  section[data-hal="katalog"] .kt-bilah {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
+    background: var(--kertas);
+    border-top: 2px solid var(--tinta);
+  }
+  section[data-hal="katalog"] .kt-bilah__isi {
+    max-width: var(--lebar); margin: 0 auto;
+    padding: var(--j2) var(--j4);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: var(--j2) var(--j4);
+  }
+  section[data-hal="katalog"] .kt-bilah__teks { margin: 0; font-weight: 700; }
+  section[data-hal="katalog"] .kt-bilah .tombol { flex: 0 1 auto; }
+  @media (max-width: 29.99rem) {
+    section[data-hal="katalog"] .kt-bilah .tombol { flex: 1 1 100%; }
+  }
+  /* Ruang agar bilah tidak menutupi isi terakhir maupun elemen yang sedang difokus. */
+  section[data-hal="katalog"].kt-ada-bilah { padding-bottom: 9rem; }
+  html:has(section[data-hal="katalog"].kt-ada-bilah:not([hidden])) { scroll-padding-bottom: 9rem; }
+</style>
+
+<h1>Katalog peralatan</h1>
+<p class="pengantar">Pilih tanggal pemakaian untuk melihat ketersediaan, lalu tambahkan barang atau paket ke permohonan Anda.</p>
+
+<form class="panel kt-periode" id="kt-form-periode" novalidate>
+  <div class="bidang-ganda">
+    <div class="bidang">
+      <label class="bidang__label" for="kt-mulai">Tanggal mulai</label>
+      <input type="date" id="kt-mulai" name="mulai" required aria-describedby="kt-mulai-galat">
+      <p class="bidang__galat" id="kt-mulai-galat"></p>
+    </div>
+    <div class="bidang">
+      <label class="bidang__label" for="kt-selesai">Tanggal selesai</label>
+      <input type="date" id="kt-selesai" name="selesai" required aria-describedby="kt-selesai-galat">
+      <p class="bidang__galat" id="kt-selesai-galat"></p>
+    </div>
+  </div>
+  <button type="submit" class="tombol" id="kt-tampilkan">Cek ketersediaan</button>
+  <p class="keterangan kt-periode-ket" id="kt-periode-ket" aria-live="polite"></p>
+</form>
+
+<div class="bagian">
+  <h2>Cari peralatan</h2>
+  <div class="kt-saring">
+    <div class="bidang">
+      <label class="bidang__label" for="kt-kategori">Kategori</label>
+      <select id="kt-kategori"><option value="">Semua kategori</option></select>
+    </div>
+    <div class="bidang">
+      <label class="bidang__label" for="kt-cari">Nama barang atau paket</label>
+      <input type="search" id="kt-cari" autocomplete="off" enterkeyhint="search">
+    </div>
+    <button type="button" class="tombol" id="kt-hapus-saring" hidden>Hapus pencarian</button>
+  </div>
+  <p class="keterangan kt-hitung" id="kt-hitung" hidden></p>
+  <div id="kt-keadaan"></div>
+</div>
+
+<div class="bagian" id="kt-bagian-paket" hidden>
+  <h2 id="kt-paket-judul">Paket peralatan</h2>
+  <p class="keterangan">Satu paket berisi beberapa barang yang biasa dipakai bersama. Menambah paket memasukkan semua isinya ke permohonan.</p>
+  <ul class="kt-daftar" id="kt-daftar-paket" aria-labelledby="kt-paket-judul"></ul>
+</div>
+
+<div class="bagian" id="kt-bagian-barang" hidden>
+  <h2 id="kt-barang-judul">Barang</h2>
+  <ul class="kt-daftar" id="kt-daftar-barang" aria-labelledby="kt-barang-judul"></ul>
+</div>
+
+<div class="kt-bilah" id="kt-bilah" role="region" aria-label="Ringkasan permohonan" hidden>
+  <div class="kt-bilah__isi">
+    <p class="kt-bilah__teks" id="kt-bilah-teks"></p>
+    <a class="tombol tombol--utama" href="#/ajukan" id="kt-lanjut">Lanjut isi permohonan</a>
+  </div>
+</div>
+
+<script>
+(window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var el = UI.el;
+  var K = UI.keranjang;
+  var bagian = document.querySelector('section[data-hal="katalog"]');
+  var URUT_LABEL = { 'Tersedia': 0, 'Terbatas': 1, 'Tidak tersedia': 2 };
+
+  var katalog = null;      // hasil publikKatalog terakhir
+  var nomorMinta = 0;      // menolak jawaban lama bila periode diganti saat masih memuat
+  var dimuatUntuk = '';    // 'mulai|selesai' yang sedang ditampilkan
+  var batasItem = 30;
+  var jamCari = null;
+  var kartu = {};          // aset_id -> {baris dalam permohonan} untuk diperbarui tanpa menggambar ulang
+
+  function kosongkan(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function tglSah(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+  function normal(s) { return String(s || '').toLocaleLowerCase('id-ID').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function labelAman(s) { return URUT_LABEL.hasOwnProperty(s) ? s : 'Tidak tersedia'; }
+
+  function labelKetersediaan(status) {
+    var s = labelAman(status);
+    return el('span', { class: 'label-gudang', 'data-status': s }, [
+      el('span', { class: 'label-gudang__kunci', text: 'Ketersediaan:' }), ' ' + s
+    ]);
+  }
+
+  /* ---------- Periode ---------- */
+  function setelGalat(input, galat, pesan) {
+    UI.teks(galat, pesan || '');
+    if (pesan) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+  }
+
+  function periksaPeriode() {
+    var hari = UI.hariIni();
+    var m = $('kt-mulai'), s = $('kt-selesai');
+    var gm = '', gs = '';
+    if (!tglSah(m.value)) gm = 'Isi tanggal mulai.';
+    else if (m.value < hari) gm = 'Tanggal mulai tidak boleh sebelum hari ini (' + UI.tanggal(hari) + ').';
+    if (!tglSah(s.value)) gs = 'Isi tanggal selesai.';
+    else if (tglSah(m.value) && s.value < m.value) gs = 'Tanggal selesai harus sama dengan atau sesudah tanggal mulai.';
+    setelGalat(m, $('kt-mulai-galat'), gm);
+    setelGalat(s, $('kt-selesai-galat'), gs);
+    if (gm) { m.focus(); return null; }
+    if (gs) { s.focus(); return null; }
+    return { mulai: m.value, selesai: s.value };
+  }
+
+  function isiPeriodeAwal() {
+    var hari = UI.hariIni();
+    var p = K.periode;
+    var m = tglSah(p.mulai) && p.mulai >= hari ? p.mulai : hari;
+    var s = tglSah(p.selesai) && p.selesai >= m ? p.selesai : m;
+    $('kt-mulai').min = hari;
+    $('kt-selesai').min = m;
+    $('kt-mulai').value = m;
+    $('kt-selesai').value = s;
+    return { mulai: m, selesai: s };
+  }
+
+  $('kt-mulai').addEventListener('change', function () {
+    var m = $('kt-mulai').value;
+    if (tglSah(m)) {
+      $('kt-selesai').min = m;
+      if (tglSah($('kt-selesai').value) && $('kt-selesai').value < m) $('kt-selesai').value = m;
+    }
+  });
+
+  $('kt-form-periode').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p = periksaPeriode();
+    if (p) muat(p);
+  });
+
+  /* ---------- Memuat katalog ---------- */
+  function muat(p) {
+    var nomor = ++nomorMinta;
+    var tombol = $('kt-tampilkan');
+    tombol.setAttribute('aria-busy', 'true');
+    UI.teks(tombol, 'Memeriksa…');
+    $('kt-bagian-paket').hidden = true;
+    $('kt-bagian-barang').hidden = true;
+    $('kt-hitung').hidden = true;
+    UI.keadaan($('kt-keadaan'), 'memuat', 'Memeriksa ketersediaan untuk ' + teksPeriode(p) + '…');
+    UI.panggil('publikKatalog', p.mulai, p.selesai).then(function (hasil) {
+      if (nomor !== nomorMinta) return;
+      selesaiTombol();
+      if (!hasil || typeof hasil !== 'object' || !Array.isArray(hasil.barang)) {
+        throw new Error('Data katalog yang diterima tidak lengkap. Coba lagi beberapa saat lagi.');
+      }
+      katalog = {
+        periode: hasil.periode && tglSah(hasil.periode.mulai) ? hasil.periode : p,
+        barang: hasil.barang,
+        paket: Array.isArray(hasil.paket) ? hasil.paket : []
+      };
+      /* Server memakai hari ini bila periode tidak sah; tampilkan dan simpan periode yang benar-benar dipakai. */
+      $('kt-mulai').value = katalog.periode.mulai;
+      $('kt-selesai').value = katalog.periode.selesai;
+      $('kt-selesai').min = katalog.periode.mulai;
+      dimuatUntuk = katalog.periode.mulai + '|' + katalog.periode.selesai;
+      K.periode = { mulai: katalog.periode.mulai, selesai: katalog.periode.selesai };
+      UI.teks($('kt-periode-ket'), 'Ketersediaan di bawah berlaku untuk ' + teksPeriode(katalog.periode) + '.');
+      isiKategori();
+      gambar(true);
+    }).catch(function (err) {
+      if (nomor !== nomorMinta) return;
+      selesaiTombol();
+      UI.teks($('kt-periode-ket'), '');
+      UI.keadaan($('kt-keadaan'), 'galat',
+        'Katalog belum dapat dimuat. ' + (err && err.message ? err.message : ''), function () { muat(p); });
+    });
+  }
+
+  function selesaiTombol() {
+    var tombol = $('kt-tampilkan');
+    tombol.removeAttribute('aria-busy');
+    UI.teks(tombol, 'Cek ketersediaan');
+  }
+
+  function teksPeriode(p) {
+    return p.mulai === p.selesai ? UI.tanggal(p.mulai) : UI.tanggal(p.mulai) + ' sampai ' + UI.tanggal(p.selesai);
+  }
+
+  /* ---------- Saringan ---------- */
+  function isiKategori() {
+    var pilih = $('kt-kategori');
+    var lama = pilih.value;
+    var ada = {};
+    katalog.barang.concat(katalog.paket).forEach(function (x) { if (x && x.kategori) ada[x.kategori] = true; });
+    var daftar = Object.keys(ada).sort(function (a, b) { return a.localeCompare(b, 'id'); });
+    while (pilih.options.length > 1) pilih.remove(1);
+    daftar.forEach(function (k) { pilih.appendChild(el('option', { value: k, text: k })); });
+    pilih.value = daftar.indexOf(lama) !== -1 ? lama : '';
+  }
+
+  function cocok(x, kata, kat, teksTambahan) {
+    if (kat && x.kategori !== kat) return false;
+    if (!kata) return true;
+    return normal([x.nama_barang, x.nama_paket, x.jenis, x.merk, x.tipe, teksTambahan].join(' ')).indexOf(kata) !== -1;
+  }
+
+  function gambar(dariMuat) {
+    if (!katalog) return;
+    var kata = normal($('kt-cari').value.trim());
+    var kat = $('kt-kategori').value;
+    $('kt-hapus-saring').hidden = !kata && !kat;
+    var barang = katalog.barang.filter(function (b) { return b && b.aset_id && cocok(b, kata, kat); });
+    var paket = katalog.paket.filter(function (p) {
+      return p && p.paket_id && Array.isArray(p.isi) && p.isi.length &&
+        cocok(p, kata, kat, p.isi.map(function (i) { return i.nama_barang; }).join(' ') + ' ' + (p.deskripsi || ''));
+    });
+    barang.sort(function (a, b) {
+      return URUT_LABEL[labelAman(a.ketersediaan)] - URUT_LABEL[labelAman(b.ketersediaan)] ||
+        String(a.nama_barang).localeCompare(String(b.nama_barang), 'id');
+    });
+
+    kartu = {};
+    var lp = $('kt-daftar-paket');
+    var lb = $('kt-daftar-barang');
+    kosongkan(lp);
+    kosongkan(lb);
+    paket.forEach(function (p) { lp.appendChild(kartuPaket(p)); });
+    barang.forEach(function (b) { lb.appendChild(kartuBarang(b)); });
+    $('kt-bagian-paket').hidden = !paket.length;
+    $('kt-bagian-barang').hidden = !barang.length;
+
+    var wadah = $('kt-keadaan');
+    var hitung = $('kt-hitung');
+    var totalSemua = katalog.barang.length + katalog.paket.length;
+    if (!totalSemua) {
+      hitung.hidden = true;
+      UI.keadaan(wadah, 'kosong', 'Belum ada peralatan yang dapat dipinjam untuk ditampilkan. Untuk kebutuhan mendesak, hubungi BPBD Kabupaten Banjar.');
+      return;
+    }
+    if (!barang.length && !paket.length) {
+      hitung.hidden = true;
+      var blok = UI.keadaan(wadah, 'kosong', 'Tidak ada barang atau paket yang cocok dengan pencarian Anda. Ganti kata kunci atau pilih kategori lain.');
+      if (blok) blok.appendChild(el('button', { type: 'button', class: 'tombol', text: 'Hapus pencarian', onclick: hapusSaring }));
+      return;
+    }
+    UI.keadaan(wadah, '');
+    var teks = barang.length + ' barang' + (paket.length ? ' dan ' + paket.length + ' paket' : '') + ' ditampilkan.';
+    UI.teks(hitung, teks);
+    hitung.hidden = false;
+    UI.umumkan(dariMuat ? 'Ketersediaan untuk ' + teksPeriode(katalog.periode) + ' dimuat. ' + teks : teks);
+  }
+
+  function hapusSaring() {
+    $('kt-cari').value = '';
+    $('kt-kategori').value = '';
+    gambar(false);
+    $('kt-cari').focus();
+  }
+
+  $('kt-kategori').addEventListener('change', function () { gambar(false); });
+  $('kt-cari').addEventListener('input', function () {
+    clearTimeout(jamCari);
+    jamCari = setTimeout(function () { gambar(false); }, 300);
+  });
+  $('kt-cari').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); clearTimeout(jamCari); gambar(false); }
+  });
+  $('kt-hapus-saring').addEventListener('click', hapusSaring);
+
+  /* ---------- Kartu ---------- */
+  function fotoAtauKotak(url, nama, label) {
+    if (url && /^https:\/\//i.test(url)) {
+      var img = el('img', {
+        class: 'foto kt-foto', src: url, alt: 'Foto ' + nama, width: '400', height: '300',
+        loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer'
+      });
+      img.addEventListener('error', function () {
+        if (img.parentNode) img.parentNode.replaceChild(kotakFoto(label, nama), img);
+      });
+      return img;
+    }
+    return kotakFoto(label, nama);
+  }
+  function kotakFoto(label, nama) {
+    return el('div', { class: 'foto foto--kosong kt-foto', role: 'img', 'aria-label': 'Belum ada foto ' + nama }, label || nama);
+  }
+
+  /* Stepper jumlah: <input type="number"> asli + tombol kurang/tambah. */
+  function stepper(idDasar, nama, satuan, nonaktif, idKet) {
+    var galat = el('p', { class: 'bidang__galat', id: idDasar + '-galat' });
+    var input = el('input', {
+      type: 'number', id: idDasar, min: '1', max: '9999', step: '1', value: '1',
+      inputmode: 'numeric', disabled: nonaktif,
+      'aria-describedby': idDasar + '-galat' + (idKet ? ' ' + idKet : '')
+    });
+    function geser(d) {
+      var n = Math.floor(Number(input.value));
+      if (!isFinite(n)) n = 1;
+      input.value = String(Math.min(9999, Math.max(1, n + d)));
+      cekJumlah();
+    }
+    function cekJumlah() {
+      var v = input.value.trim();
+      var n = Number(v);
+      var pesan = '';
+      if (v === '' || !/^\d+$/.test(v)) pesan = 'Isi jumlah dengan angka bulat, paling sedikit 1.';
+      else if (n < 1) pesan = 'Jumlah paling sedikit 1.';
+      else if (n > 9999) pesan = 'Jumlah paling banyak 9.999.';
+      UI.teks(galat, pesan);
+      if (pesan) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+      return pesan ? 0 : n;
+    }
+    /* Galat hanya dihapus saat mengetik, tidak ditambah saat isian kehilangan fokus: teks galat yang muncul
+       di antara isian dan tombol akan menggeser tombol di tengah ketukan. Pemeriksaan penuh saat tombol ditekan. */
+    input.addEventListener('input', function () { if (input.getAttribute('aria-invalid') === 'true') cekJumlah(); });
+    var blok = el('div', { class: 'bidang' }, [
+      el('label', { class: 'bidang__label', for: idDasar, text: 'Jumlah (' + (satuan || 'unit') + ')' }),
+      el('div', { class: 'kt-stepper' }, [
+        el('button', { type: 'button', class: 'tombol', 'aria-label': 'Kurangi jumlah ' + nama, disabled: nonaktif, onclick: function () { geser(-1); } }, '−'),
+        input,
+        el('button', { type: 'button', class: 'tombol', 'aria-label': 'Tambah jumlah ' + nama, disabled: nonaktif, onclick: function () { geser(1); } }, '+')
+      ]),
+      galat
+    ]);
+    return { blok: blok, input: input, cek: cekJumlah };
+  }
+
+  function barisDalam(asetId) {
+    var p = el('p', { class: 'kt-dalam' });
+    perbaruiDalam(p, asetId);
+    return p;
+  }
+  function perbaruiDalam(p, asetId) {
+    var b = K.ambil().filter(function (x) { return x.aset_id === String(asetId); })[0];
+    kosongkan(p);
+    p.hidden = !b;
+    if (!b) return;
+    p.appendChild(document.createTextNode('Dalam permohonan: ' + b.jumlah.toLocaleString('id-ID') + ' ' + (b.satuan || 'unit') + '. '));
+    p.appendChild(el('button', {
+      type: 'button', class: 'tautan', text: 'Hapus dari permohonan',
+      'aria-label': 'Hapus ' + (b.nama_barang || 'barang ini') + ' dari permohonan',
+      onclick: function () {
+        K.hapus(asetId);
+        UI.umumkan((b.nama_barang || 'Barang') + ' dihapus dari permohonan. ' + teksBilah());
+        /* Tombol hapus ikut hilang: fokus pindah ke tombol tambah barang itu, atau ke judul katalog. */
+        var tombol = document.querySelector('[data-kt-tambah="' + asetId + '"]');
+        if (tombol && !tombol.disabled) tombol.focus();
+        else { var h1 = bagian.querySelector('h1'); h1.setAttribute('tabindex', '-1'); h1.focus(); }
+      }
+    }));
+  }
+
+  function kartuBarang(b) {
+    var id = 'kt-b-' + String(b.aset_id).replace(/[^A-Za-z0-9_-]/g, '_');
+    var status = labelAman(b.ketersediaan);
+    var habis = status === 'Tidak tersedia';
+    var nama = b.nama_barang || 'Barang tanpa nama';
+    var rinci = [];
+    if (b.jenis) rinci.push('Jenis: ' + b.jenis);
+    if (b.merk) rinci.push('Merk: ' + b.merk);
+    if (b.tipe) rinci.push('Tipe: ' + b.tipe);
+    var ket = habis ? el('p', { class: 'keterangan', id: id + '-ket',
+      text: 'Tidak tersedia untuk tanggal yang dipilih. Coba tanggal lain atau hubungi BPBD.' }) : null;
+    var st = stepper(id + '-jumlah', nama, b.satuan, habis, habis ? id + '-ket' : '');
+    var pesanAksi = el('p', { class: 'bidang__galat', id: id + '-aksi' });
+    var dalam = barisDalam(b.aset_id);
+    kartu[b.aset_id] = dalam;
+    var tombol = el('button', {
+      type: 'button', class: 'tombol tombol--penuh', disabled: habis,
+      dataset: { ktTambah: b.aset_id },
+      'aria-describedby': habis ? id + '-ket' : id + '-aksi',
+      onclick: function () {
+        UI.teks(pesanAksi, '');
+        var n = st.cek();
+        if (!n) { st.input.focus(); return; }
+        var ok = K.tambah(b.aset_id, n, { nama_barang: nama, satuan: b.satuan || 'unit' });
+        if (!ok) {
+          UI.teks(pesanAksi, 'Permohonan sudah berisi ' + batasItem + ' jenis barang, batas satu permohonan. Ajukan sisanya dalam permohonan terpisah.');
+          UI.umumkan(pesanAksi.textContent, 'galat');
+          return;
+        }
+        st.input.value = '1';
+        UI.umumkan(nama + ', ' + n.toLocaleString('id-ID') + ' ' + (b.satuan || 'unit') + ', ditambahkan ke permohonan. ' + teksBilah());
+      }
+    }, 'Tambah ke permohonan');
+
+    return el('li', null, el('article', { class: 'kartu kt-barang', 'aria-labelledby': id + '-nama' }, [
+      fotoAtauKotak(b.foto_url, nama, b.jenis || nama),
+      el('div', { class: 'kt-info' }, [
+        el('h3', { id: id + '-nama', text: nama }),
+        rinci.length ? el('p', { class: 'keterangan', text: rinci.join('. ') + '.' }) : null,
+        el('p', { class: 'keterangan', text: 'Satuan: ' + (b.satuan || 'unit') }),
+        el('p', null, labelKetersediaan(status)),
+        ket
+      ]),
+      el('div', { class: 'kt-aksi' }, [st.blok, tombol, pesanAksi, dalam])
+    ]));
+  }
+
+  function kartuPaket(p) {
+    var id = 'kt-p-' + String(p.paket_id).replace(/[^A-Za-z0-9_-]/g, '_');
+    var status = labelAman(p.ketersediaan);
+    var habis = status === 'Tidak tersedia';
+    var nama = p.nama_paket || 'Paket tanpa nama';
+    var ket = habis ? el('p', { class: 'keterangan', id: id + '-ket',
+      text: 'Sebagian isi paket tidak tersedia untuk tanggal yang dipilih. Pilih barangnya satu per satu di bawah, atau coba tanggal lain.' }) : null;
+    var st = stepper(id + '-jumlah', nama, 'paket', habis, habis ? id + '-ket' : '');
+    var pesanAksi = el('p', { class: 'bidang__galat', id: id + '-aksi' });
+    var isi = p.isi.filter(function (i) { return i && i.aset_id; });
+    var tombol = el('button', {
+      type: 'button', class: 'tombol tombol--penuh', disabled: habis,
+      'aria-describedby': habis ? id + '-ket' : id + '-aksi',
+      onclick: function () {
+        UI.teks(pesanAksi, '');
+        var n = st.cek();
+        if (!n) { st.input.focus(); return; }
+        var sudah = K.ambil().map(function (x) { return x.aset_id; });
+        var baru = isi.filter(function (i) { return sudah.indexOf(String(i.aset_id)) === -1; }).length;
+        if (sudah.length + baru > batasItem) {
+          UI.teks(pesanAksi, 'Paket ini menambah ' + baru + ' jenis barang, sehingga melebihi batas ' + batasItem + ' jenis per permohonan. Kurangi barang lain dulu.');
+          UI.umumkan(pesanAksi.textContent, 'galat');
+          return;
+        }
+        isi.forEach(function (i) {
+          var per = Math.max(1, Math.floor(Number(i.jumlah)) || 1);
+          K.tambah(i.aset_id, per * n, { nama_barang: i.nama_barang, satuan: i.satuan || 'unit' });
+        });
+        st.input.value = '1';
+        UI.umumkan(nama + ' (' + n + ' paket) ditambahkan ke permohonan. ' + teksBilah());
+      }
+    }, 'Tambah paket');
+
+    return el('li', null, el('article', { class: 'kartu', 'aria-labelledby': id + '-nama' }, [
+      el('h3', { id: id + '-nama', text: nama }),
+      p.deskripsi ? el('p', { text: p.deskripsi }) : null,
+      el('p', null, labelKetersediaan(status)),
+      ket,
+      el('p', { class: 'tebal', text: 'Isi satu paket:' }),
+      el('ul', { class: 'kt-isi-paket' }, isi.map(function (i) {
+        var j = Math.max(1, Math.floor(Number(i.jumlah)) || 1);
+        return el('li', { text: (i.nama_barang || 'Barang') + ': ' + j.toLocaleString('id-ID') + ' ' + (i.satuan || 'unit') });
+      })),
+      el('div', { class: 'kt-aksi' }, [st.blok, tombol, pesanAksi])
+    ]));
+  }
+
+  /* ---------- Bilah ringkasan ---------- */
+  function teksBilah() {
+    var n = K.ambil().length;
+    return n ? n + ' jenis barang dalam permohonan.' : 'Permohonan masih kosong.';
+  }
+
+  function perbaruiBilah() {
+    var n = K.ambil().length;
+    var bilah = $('kt-bilah');
+    UI.teks($('kt-bilah-teks'), n + ' jenis barang dalam permohonan');
+    bilah.hidden = n === 0;
+    bagian.classList.toggle('kt-ada-bilah', n > 0);
+    Object.keys(kartu).forEach(function (id) { perbaruiDalam(kartu[id], id); });
+  }
+
+  K.pada(function () {
+    perbaruiBilah();
+    /* Periode diubah dari halaman lain (Ajukan): katalog dimuat ulang saat halaman ini dibuka lagi. */
+  });
+
+  $('kt-lanjut').addEventListener('click', function (e) {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    UI.buka('ajukan');
+  });
+
+  UI.daftar('katalog', {
+    judul: 'Katalog peralatan',
+    tampil: function () {
+      UI.awal.then(function (awal) {
+        if (awal && awal.batas && Number(awal.batas.item) > 0) batasItem = Math.floor(Number(awal.batas.item));
+      });
+      var p = isiPeriodeAwal();
+      perbaruiBilah();
+      var kunci = p.mulai + '|' + p.selesai;
+      if (!katalog || kunci !== dimuatUntuk) muat(p);
+      else {
+        /* Data sudah ada untuk periode ini: hanya segarkan kartu (keranjang mungkin berubah di Ajukan). */
+        Object.keys(kartu).forEach(function (id) { perbaruiDalam(kartu[id], id); });
+      }
+    }
+  });
+});
+</script>

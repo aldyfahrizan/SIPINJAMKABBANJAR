@@ -1,0 +1,1092 @@
+<style>
+/* HalPermohonan (pemilik: A2). Hanya gaya khusus halaman ini; token dan komponen dari admin/Gaya. */
+.pm-md { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--j6); align-items: start; }
+@media (min-width: 1040px) { .pm-md { grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr); gap: var(--j8); } }
+.pm-daftar { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--garis); }
+.pm-daftar li { border-bottom: 1px solid var(--garis); }
+.pm-baris { display: block; width: 100%; min-height: var(--sentuh); padding: var(--j3); border: 0; border-left: 4px solid transparent; border-radius: 0; background: none; text-align: left; font-weight: 400; }
+.pm-baris:hover { background: var(--bidang); }
+.pm-baris[aria-current="true"] { background: var(--aksen-lembut); border-left-color: var(--tinta); }
+.pm-baris > span { display: block; }
+.pm-baris .pm-atas { display: flex; flex-wrap: wrap; gap: var(--j2); align-items: center; margin-bottom: var(--j1); }
+.pm-baris .pm-instansi { font-weight: 700; overflow-wrap: anywhere; }
+.pm-hitung { margin: var(--j2) 0; }
+.pm-kepala-rinci { display: flex; flex-wrap: wrap; gap: var(--j2); align-items: center; }
+.pm-butir { border: 1px solid var(--garis); border-radius: var(--r); padding: var(--j3); }
+.pm-butir legend { font-weight: 700; padding: 0 var(--j1); overflow-wrap: anywhere; }
+.pm-masalah { margin: 0; padding-left: 1.2em; }
+.pm-masalah li + li { margin-top: var(--j1); }
+.pm-aksi-tombol { display: flex; flex-wrap: wrap; gap: var(--j2); }
+.pm-cek { list-style: none; margin: 0; padding: 0; }
+.pm-cek > li { padding: var(--j3) 0; border-bottom: 1px solid var(--garis); }
+.pm-item-baris { display: grid; grid-template-columns: minmax(0, 1fr) 7rem auto; gap: var(--j2); align-items: end; }
+@media (max-width: 480px) { .pm-item-baris { grid-template-columns: minmax(0, 1fr) 6rem; } .pm-item-baris > button { grid-column: 1 / -1; } }
+.pm-panel-aksi { border-top: 4px solid var(--tinta); padding-top: var(--j4); }
+@media (max-width: 640px) { #pm-rincian .tabel-gulir { border: 0; } #pm-rincian .tabel-gulir > table { min-width: 0; } }
+.pm-teks-panjang { white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+
+<div class="tumpuk-lega" id="pm-akar">
+  <div class="kepala-hal">
+    <h2 class="judul-hal">Permohonan dan peminjaman</h2>
+    <button type="button" id="pm-manual">Catat peminjaman manual</button>
+  </div>
+
+  <form class="bilah" id="pm-saring" role="search" aria-label="Saring permohonan">
+    <div class="field"><label for="pm-f-status">Status</label><select id="pm-f-status" name="status"></select></div>
+    <div class="field"><label for="pm-f-skema">Skema</label><select id="pm-f-skema" name="skema"></select></div>
+    <div class="field"><label for="pm-f-tempo">Jatuh tempo</label>
+      <select id="pm-f-tempo" name="jatuh_tempo">
+        <option value="">Semua</option>
+        <option value="terlambat">Sudah terlambat</option>
+        <option value="pekan_ini">Jatuh tempo 7 hari ke depan</option>
+      </select></div>
+    <div class="field"><label for="pm-f-khusus">Perlu perhatian</label>
+      <select id="pm-f-khusus" name="khusus">
+        <option value="">Semua</option>
+        <option value="perpanjangan">Perpanjangan menunggu keputusan</option>
+        <option value="tindak_lanjut">Tindak lanjut rusak atau hilang</option>
+      </select></div>
+    <div class="field"><label for="pm-f-cari">Cari kode, instansi, nama</label><input type="search" id="pm-f-cari" name="cari" autocomplete="off"></div>
+    <button type="submit">Cari</button>
+    <button type="button" class="tombol-teks" id="pm-f-ulang">Hapus saringan</button>
+  </form>
+
+  <div class="pm-md">
+    <div class="tumpuk-rapat">
+      <h3 class="judul-bagian" id="pm-j-daftar" tabindex="-1">Daftar permohonan</h3>
+      <p class="kecil redup" id="pm-hitung" aria-live="polite"></p>
+      <div id="pm-daftar"></div>
+    </div>
+    <div id="pm-rincian" class="tumpuk"></div>
+  </div>
+</div>
+
+<script>
+(window.SIPAKAT_ADMIN_ANTRE = window.SIPAKAT_ADMIN_ANTRE || []).push(function (A) {
+  'use strict';
+  var el = A.el;
+  var $ = function (id) { return document.getElementById(id); };
+  var wDaftar = $('pm-daftar');
+  var wRinci = $('pm-rincian');
+  var fSaring = $('pm-saring');
+  var hitung = $('pm-hitung');
+  var S = null;           // konfig.STATUS
+  var siapSaring = false;
+  var pilihId = '';
+  var urutDaftar = 0;
+  var urutRinci = 0;
+  var cacheLokasi = null;
+  var cacheAset = null;
+  var nomorUid = 0;
+
+  var KONDISI_SERAH = ['Baik', 'Rusak Ringan'];
+  var KONDISI_KEMBALI = ['Baik', 'Rusak Ringan', 'Rusak Berat'];
+  var MASALAH_STOK = {
+    ASET_TIDAK_ADA: 'Barang tidak ada di data aset',
+    TIDAK_DAPAT_DIPINJAM: 'Barang tidak boleh dipinjamkan',
+    STOK_KURANG: 'Stok tidak cukup',
+    DI_BAWAH_CADANGAN: 'Melewati cadangan siaga karhutla'
+  };
+
+  function uid(a) { nomorUid += 1; return 'pm-' + a + '-' + nomorUid; }
+  function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
+  function hariIni() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function periode(a, b) {
+    if (!a && !b) return 'Periode belum diisi';
+    return A.tanggal(String(a || '').slice(0, 10)) + ' s.d. ' + A.tanggal(String(b || '').slice(0, 10));
+  }
+  function urlAman(u) { u = String(u || ''); return /^https:\/\//i.test(u) ? u : ''; }
+  function nilaiSkema() { var k = A.konfig.SKEMA || {}; return Object.keys(k).map(function (x) { return k[x]; }); }
+  function labelKategori(kunci) {
+    var k = (A.konfig.KATEGORI_PEMINJAM || {})[kunci];
+    return k ? k.label : (kunci || '');
+  }
+  function labelDok(jenis) { return (A.konfig.JENIS_DOK || {})[jenis] || jenis || ''; }
+
+  function opsi(select, daftar, kosong) {
+    A.kosongkan(select);
+    if (kosong !== null && kosong !== undefined) select.appendChild(el('option', { value: '' }, kosong));
+    daftar.forEach(function (o) {
+      var v = typeof o === 'object' ? o.v : o;
+      var t = typeof o === 'object' ? o.t : o;
+      select.appendChild(el('option', { value: v }, t));
+    });
+    return select;
+  }
+
+  function field(label, kontrol, o) {
+    o = o || {};
+    if (!kontrol.id) kontrol.id = uid('isian');
+    var anak = [el('label', { for: kontrol.id }, [label, o.wajib ? el('span', { class: 'wajib' }, ' (wajib)') : null]), kontrol];
+    if (o.petunjuk) {
+      var idP = kontrol.id + '-ptj';
+      anak.push(el('p', { class: 'petunjuk', id: idP }, o.petunjuk));
+      kontrol.setAttribute('aria-describedby', idP);
+    }
+    return el('div', { class: 'field' + (o.penuh ? ' rentang-penuh' : '') }, anak);
+  }
+  function inputAngka(name, min, max, nilai) {
+    return el('input', { type: 'number', name: name, min: String(min), max: String(max), step: '1', inputmode: 'numeric', value: String(nilai) });
+  }
+
+  function sibuk(tombol, ya) {
+    if (!tombol) return;
+    if (ya) { tombol.setAttribute('aria-busy', 'true'); tombol.disabled = true; }
+    else { tombol.removeAttribute('aria-busy'); tombol.disabled = false; }
+  }
+
+  // ------------------------------------------------------------------ daftar
+  function isiSaring() {
+    if (siapSaring) return;
+    S = A.konfig.STATUS || {};
+    opsi($('pm-f-status'), Object.keys(S).map(function (k) { return S[k]; }), 'Semua status');
+    opsi($('pm-f-skema'), nilaiSkema(), 'Semua skema');
+    siapSaring = true;
+  }
+
+  function bacaSaring() {
+    return {
+      status: $('pm-f-status').value, skema: $('pm-f-skema').value, jatuh_tempo: $('pm-f-tempo').value,
+      cari: $('pm-f-cari').value.trim(), khusus: $('pm-f-khusus').value
+    };
+  }
+
+  function barisDaftar(r) {
+    var tl = n(r.terlambat_hari);
+    var tombol = el('button', {
+      type: 'button', class: 'pm-baris', 'aria-current': r.id === pilihId ? 'true' : null,
+      onclick: function () { bukaRinci(r.id, true); }
+    }, [
+      el('span', { class: 'pm-atas' }, [
+        A.labelKode(r.kode_tiket || r.id),
+        A.labelStatus(r.status),
+        tl > 0 ? A.labelStatus('Terlambat ' + tl + ' hari', 'bahaya') : null,
+        r.tindak_lanjut === 'Perlu' ? A.labelStatus('Perlu tindak lanjut', 'awas') : null
+      ]),
+      el('span', { class: 'pm-instansi' }, r.instansi_peminjam || 'Instansi belum diisi'),
+      el('span', { class: 'kecil' }, (r.skema || 'Skema belum ditetapkan') + '. ' + periode(r.tanggal_mulai, r.tanggal_selesai) + '.'),
+      el('span', { class: 'kecil redup' }, A.angka(r.jumlah_item) + ' jenis barang. Sumber: ' + (r.sumber || 'tidak tercatat') + '.')
+    ]);
+    tombol.dataset.id = r.id;
+    return el('li', null, tombol);
+  }
+
+  function muatDaftar() {
+    var urut = ++urutDaftar;
+    var f = bacaSaring();
+    A.teks(hitung, '');
+    A.keadaan(wDaftar, 'memuat', 'Memuat daftar permohonan...');
+    var janji = [A.panggil('pinjamList', { status: f.status, skema: f.skema, cari: f.cari, jatuh_tempo: f.jatuh_tempo })];
+    if (f.khusus === 'perpanjangan') janji.push(A.panggil('perpanjanganList', 'Diajukan'));
+    return Promise.all(janji).then(function (h) {
+      if (urut !== urutDaftar) return;
+      var daftar = Array.isArray(h[0]) ? h[0] : [];
+      if (f.khusus === 'perpanjangan') {
+        var ids = {};
+        (Array.isArray(h[1]) ? h[1] : []).forEach(function (x) { ids[x.pinjam_id] = true; });
+        daftar = daftar.filter(function (r) { return ids[r.id]; });
+      } else if (f.khusus === 'tindak_lanjut') {
+        daftar = daftar.filter(function (r) { return r.tindak_lanjut === 'Perlu'; });
+      }
+      if (!daftar.length) {
+        var adaSaring = f.status || f.skema || f.cari || f.jatuh_tempo || f.khusus;
+        A.keadaan(wDaftar, 'kosong', adaSaring ? 'Tidak ada permohonan yang cocok dengan saringan ini.' : 'Belum ada permohonan.',
+          adaSaring ? { aksi: ulangSaring, labelAksi: 'Hapus saringan' } : { aksi: bukaManual, labelAksi: 'Catat peminjaman manual' });
+        A.teks(hitung, '0 permohonan ditampilkan.');
+        return;
+      }
+      A.kosongkan(wDaftar);
+      wDaftar.appendChild(el('ul', { class: 'pm-daftar', 'aria-labelledby': 'pm-j-daftar' }, daftar.map(barisDaftar)));
+      A.teks(hitung, A.angka(daftar.length) + ' permohonan ditampilkan.');
+    }, function (e) {
+      if (urut !== urutDaftar) return;
+      A.keadaan(wDaftar, 'galat', e.message, { ulang: muatDaftar });
+    });
+  }
+
+  function tandaiPilih() {
+    Array.prototype.forEach.call(wDaftar.querySelectorAll('.pm-baris'), function (b) {
+      if (b.dataset.id === pilihId) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  function ulangSaring() {
+    fSaring.reset();
+    muatDaftar();
+    $('pm-f-status').focus();
+  }
+
+  // ------------------------------------------------------------------ rincian
+  function rincianKosong() {
+    A.keadaan(wRinci, 'kosong', 'Pilih satu permohonan di daftar untuk melihat rincian dan tindakannya.');
+  }
+
+  function bukaRinci(id, fokus) {
+    pilihId = id;
+    tandaiPilih();
+    var urut = ++urutRinci;
+    A.keadaan(wRinci, 'memuat', 'Memuat rincian permohonan...');
+    return A.panggil('pinjamGet', id).then(function (d) {
+      if (urut !== urutRinci) return;
+      if (!d) { A.keadaan(wRinci, 'galat', 'Permohonan ini tidak ditemukan. Muat ulang daftar.', { ulang: function () { bukaRinci(id, true); } }); return; }
+      gambarRinci(d);
+      if (fokus) { var j = $('pm-j-rinci'); if (j) j.focus(); }
+    }, function (e) {
+      if (urut !== urutRinci) return;
+      A.keadaan(wRinci, 'galat', e.message, { ulang: function () { bukaRinci(id, true); } });
+    });
+  }
+
+  function dl(pasangan) {
+    var anak = [];
+    pasangan.forEach(function (p) {
+      if (p[1] === null || p[1] === undefined || p[1] === '') return;
+      anak.push(el('dt', null, p[0]), el('dd', { class: p[2] || null }, p[1]));
+    });
+    return el('dl', { class: 'rincian' }, anak);
+  }
+
+  function tautan(url, teks) {
+    var u = urlAman(url);
+    return u ? el('a', { href: u, target: '_blank', rel: 'noopener' }, teks + ' (tab baru)') : null;
+  }
+
+  function gambarRinci(d) {
+    A.kosongkan(wRinci);
+    var tl = n(d.terlambat_hari);
+    wRinci.appendChild(el('div', { class: 'tumpuk-rapat' }, [
+      el('h3', { class: 'judul-bagian', id: 'pm-j-rinci', tabindex: '-1' }, 'Rincian ' + (d.kode_tiket || d.id)),
+      el('div', { class: 'pm-kepala-rinci' }, [
+        A.labelKode(d.kode_tiket || d.id),
+        A.labelStatus(d.status),
+        tl > 0 ? A.labelStatus('Terlambat ' + tl + ' hari', 'bahaya') : null,
+        d.tindak_lanjut ? A.labelStatus('Tindak lanjut: ' + d.tindak_lanjut) : null
+      ]),
+      el('p', null, ['Skema: ', el('strong', null, d.skema || 'Belum ditetapkan')]),
+      el('p', { class: 'kecil redup' }, 'Id ' + d.id + '. Sumber: ' + (d.sumber || 'tidak tercatat') + '.')
+    ]));
+
+    var telp = String(d.telepon || '');
+    var email = String(d.email || '');
+    wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-pemohon' }, [
+      el('h4', { id: 'pm-j-pemohon' }, 'Pemohon'),
+      dl([
+        ['Kategori', labelKategori(d.kategori_peminjam)],
+        ['Instansi', d.instansi_peminjam],
+        ['Penanggung jawab', d.nama_pj],
+        ['Jabatan', d.jabatan_pj],
+        ['NIP', d.nip_pj, 'tabular'],
+        ['Telepon', telp ? el('a', { href: 'tel:' + telp.replace(/[^0-9+]/g, '') }, telp) : ''],
+        ['Email', email ? el('a', { href: 'mailto:' + email }, email) : '']
+      ])
+    ]));
+
+    wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-keperluan' }, [
+      el('h4', { id: 'pm-j-keperluan' }, 'Keperluan dan periode'),
+      dl([
+        ['Keperluan', d.keperluan, 'pm-teks-panjang'],
+        ['Jenis kejadian', d.jenis_kejadian],
+        ['Lokasi penggunaan', d.lokasi_penggunaan],
+        ['Kecamatan', d.kecamatan],
+        ['Koordinat', (d.lat !== '' && d.lat !== undefined && d.lat !== null && d.lng !== '' && d.lng !== undefined) ? d.lat + ', ' + d.lng : '', 'tabular'],
+        ['Periode', periode(d.tanggal_mulai, d.tanggal_selesai)],
+        ['Surat permohonan', [d.nomor_surat_permohonan || '', d.tanggal_surat_permohonan ? ' tanggal ' + A.tanggal(String(d.tanggal_surat_permohonan).slice(0, 10)) : ''].join('').trim()],
+        ['Diserahkan', d.tanggal_serah ? A.tanggal(String(d.tanggal_serah).slice(0, 10)) + (d.petugas_serah ? ' oleh ' + d.petugas_serah : '') : ''],
+        ['Dikembalikan', d.tanggal_kembali ? A.tanggal(String(d.tanggal_kembali).slice(0, 10)) + (d.petugas_terima ? ', diterima ' + d.petugas_terima : '') : (d.petugas_terima ? 'Diterima ' + d.petugas_terima : '')],
+        ['Tampil di peta publik', d.status === S.DISERAHKAN || d.status === S.KEMBALI_SEBAGIAN ? (String(d.tampil_peta).toUpperCase() === 'TRUE' ? 'Ya' : 'Tidak') : ''],
+        ['Alasan penolakan atau pembatalan', d.alasan_tolak, 'pm-teks-panjang'],
+        ['Catatan', d.catatan, 'pm-teks-panjang'],
+        ['Catatan tindak lanjut', d.catatan_tindak_lanjut, 'pm-teks-panjang']
+      ])
+    ]));
+
+    var berkas = [tautan(d.file_surat_url, 'Buka surat permohonan'), tautan(d.file_scan_url, 'Buka hasil pindai BA')].filter(Boolean);
+    if (berkas.length) {
+      wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-berkas' }, [
+        el('h4', { id: 'pm-j-berkas' }, 'Berkas unggahan'),
+        el('ul', { class: 'daftar-polos' }, berkas.map(function (a) { return el('li', null, a); }))
+      ]));
+    }
+
+    var items = Array.isArray(d.items) ? d.items : [];
+    wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-barang' }, [
+      el('h4', { id: 'pm-j-barang' }, 'Barang'),
+      items.length ? el('div', { class: 'tabel-gulir', tabindex: '0', role: 'region', 'aria-label': 'Tabel barang, dapat digulir' }, A.tabel({
+        keterangan: 'Barang dalam permohonan ' + (d.kode_tiket || d.id),
+        baris: items,
+        kolom: [
+          { judul: 'Barang', kepalaBaris: true, nilai: function (b) { return (b.nama_barang || b.aset_id) + (b.satuan ? ' (' + b.satuan + ')' : ''); } },
+          { judul: 'Diminta', angka: true, nilai: function (b) { return A.angka(b.jumlah_diminta); } },
+          { judul: 'Disetujui', angka: true, nilai: function (b) { return A.angka(b.jumlah_disetujui); } },
+          { judul: 'Diserahkan', angka: true, nilai: function (b) { return A.angka(b.jumlah_serah); } },
+          { judul: 'Kondisi serah', nilai: function (b) { return b.kondisi_serah || ''; } },
+          { judul: 'Kembali', angka: true, nilai: function (b) { return A.angka(b.jumlah_kembali); } },
+          { judul: 'Kondisi kembali', nilai: function (b) { return b.kondisi_kembali || ''; } },
+          { judul: 'Rusak', angka: true, nilai: function (b) { return A.angka(b.jumlah_rusak); } },
+          { judul: 'Hilang', angka: true, nilai: function (b) { return A.angka(b.jumlah_hilang); } },
+          { judul: 'Catatan', nilai: function (b) { return b.catatan || ''; } }
+        ]
+      })) : el('p', { class: 'blok-bidang' }, 'Permohonan ini belum berisi barang.')
+    ]));
+
+    var masalah = (d.cek_stok && Array.isArray(d.cek_stok.galat)) ? d.cek_stok.galat : [];
+    if ((d.status === S.DIAJUKAN || d.status === S.DIVERIFIKASI) && masalah.length) {
+      wRinci.appendChild(el('div', { class: 'pesan pesan-awas', role: 'note' }, [
+        el('p', null, [el('span', { class: 'pesan-jenis' }, 'Perhatian: '), 'cek stok untuk jumlah yang diminta menemukan ' + masalah.length + ' masalah.']),
+        daftarMasalah(masalah)
+      ]));
+    }
+
+    var dok = Array.isArray(d.dokumen) ? d.dokumen : [];
+    wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-dok' }, [
+      el('h4', { id: 'pm-j-dok' }, 'Dokumen terbit'),
+      dok.length ? el('ul', { class: 'daftar-garis' }, dok.map(function (x) {
+        return el('li', null, [
+          el('strong', null, labelDok(x.jenis_dok)), ' ',
+          x.nomor ? el('span', { class: 'tabular' }, 'nomor ' + x.nomor) : 'tanpa nomor',
+          x.tanggal ? ', tanggal ' + A.tanggal(String(x.tanggal).slice(0, 10)) : '', '. ',
+          tautan(x.file_url, 'Buka dokumen') || el('span', { class: 'redup' }, 'Berkas belum tersedia.')
+        ]);
+      })) : el('p', { class: 'redup' }, 'Belum ada dokumen yang diterbitkan.')
+    ]));
+
+    var ppj = Array.isArray(d.perpanjangan) ? d.perpanjangan : [];
+    if (ppj.length) {
+      wRinci.appendChild(el('section', { class: 'tumpuk-rapat', 'aria-labelledby': 'pm-j-ppj' }, [
+        el('h4', { id: 'pm-j-ppj' }, 'Riwayat perpanjangan'),
+        A.tabel({
+          keterangan: 'Riwayat perpanjangan', baris: ppj,
+          kolom: [
+            { judul: 'Diajukan', nilai: function (r) { return A.tanggal(String(r.dibuat || '').slice(0, 10)) + (r.diajukan_oleh ? ' (' + r.diajukan_oleh + ')' : ''); } },
+            { judul: 'Selesai lama ke baru', nilai: function (r) { return A.tanggal(String(r.tanggal_selesai_lama || '').slice(0, 10)) + ' ke ' + A.tanggal(String(r.tanggal_selesai_baru || '').slice(0, 10)); } },
+            { judul: 'Alasan', nilai: function (r) { return r.alasan || ''; } },
+            { judul: 'Status', nilai: function (r) { return A.labelStatus(r.status === 'Diajukan' ? 'Menunggu keputusan' : r.status, r.status === 'Diajukan' ? 'awas' : null); } },
+            { judul: 'Catatan putusan', nilai: function (r) { return r.catatan_putusan || ''; } }
+          ]
+        })
+      ]));
+    }
+
+    wRinci.appendChild(panelAksi(d));
+  }
+
+  function daftarMasalah(masalah) {
+    return el('ul', { class: 'pm-masalah' }, masalah.map(function (g) {
+      return el('li', null, [el('strong', null, (MASALAH_STOK[g.kode] || 'Masalah stok') + '. '), g.pesan || '']);
+    }));
+  }
+
+  // ------------------------------------------------------------------ aksi umum
+  function selesaiAksi(d, pesan, peringatan) {
+    var tambahan = (Array.isArray(peringatan) && peringatan.length) ? ' Perhatian: ' + peringatan.join(' ') : '';
+    muatDaftar();
+    return bukaRinci(d.id, true).then(function () {
+      A.umumkan(pesan + tambahan, tambahan ? 'awas' : 'sukses');
+    });
+  }
+
+  function galatPanel(form, e) {
+    A.formulir(form).tampilGalat({ _server: e.message });
+  }
+
+  function kirim(tombol, form, kerja) {
+    if (tombol.getAttribute('aria-busy') === 'true') return;
+    sibuk(tombol, true);
+    A.formulir(form).bersihGalat();
+    Promise.resolve().then(kerja).then(function () { sibuk(tombol, false); }, function (e) {
+      sibuk(tombol, false);
+      galatPanel(form, e);
+    });
+  }
+
+  function blokTolakBatal(d) {
+    var boleh = d.transisi_berikut || [];
+    var bisaTolak = boleh.indexOf(S.DITOLAK) !== -1;
+    var bisaBatal = boleh.indexOf(S.DIBATALKAN) !== -1;
+    if (!bisaTolak && !bisaBatal) return null;
+    var alasan = el('textarea', { name: 'alasan', rows: '3', maxlength: '1000' });
+    var form = el('form', { class: 'tumpuk', novalidate: true });
+    var judul = bisaTolak ? 'Tolak atau batalkan' : 'Batalkan peminjaman';
+    function jalan(ke, tombol) {
+      var a = alasan.value.trim();
+      if (!a) { A.formulir(form).tampilGalat({ alasan: 'Tulis alasannya. Alasan ini dapat dilihat pemohon saat melacak tiket.' }); return; }
+      var tolak = ke === S.DITOLAK;
+      A.dialogKonfirmasi(tolak ? 'Tolak permohonan ini?' : 'Batalkan peminjaman ini?',
+        [(d.kode_tiket || d.id) + ' akan berstatus ' + ke + '. Status ini tidak dapat dikembalikan.', 'Alasan: ' + a],
+        tolak ? 'Ya, tolak' : 'Ya, batalkan', { bahaya: true, labelTidak: 'Kembali' }).then(function (ya) {
+        if (!ya) return;
+        kirim(tombol, form, function () {
+          return A.panggil(tolak ? 'pinjamTolak' : 'pinjamBatalkan', d.id, a).then(function (h) {
+            return selesaiAksi(d, (d.kode_tiket || d.id) + (tolak ? ' ditolak.' : ' dibatalkan.'), h && h.peringatan);
+          });
+        });
+      });
+    }
+    var tTolak = bisaTolak ? el('button', { type: 'button', class: 'tombol-bahaya', onclick: function () { jalan(S.DITOLAK, tTolak); } }, 'Tolak permohonan') : null;
+    var tBatal = bisaBatal ? el('button', { type: 'button', class: 'tombol-bahaya', onclick: function () { jalan(S.DIBATALKAN, tBatal); } }, 'Batalkan peminjaman') : null;
+    form.appendChild(field('Alasan', alasan, { wajib: true, petunjuk: 'Wajib untuk menolak atau membatalkan. Pemohon dapat membaca alasan ini.' }));
+    form.appendChild(el('div', { class: 'pm-aksi-tombol' }, [tTolak, tBatal]));
+    form.addEventListener('submit', function (e) { e.preventDefault(); });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': judul }, [el('h4', null, judul), form]);
+  }
+
+  function panelAksi(d) {
+    var wadah = el('section', { class: 'pm-panel-aksi tumpuk', 'aria-labelledby': 'pm-j-aksi' }, [
+      el('h3', { class: 'judul-bagian', id: 'pm-j-aksi', tabindex: '-1' }, 'Tindakan untuk status ' + d.status)
+    ]);
+    var isi = [];
+    if (d.status === S.DIAJUKAN) isi = [formVerifikasi(d), formUbah(d), blokTolakBatal(d)];
+    else if (d.status === S.DIVERIFIKASI) isi = [formSetujui(d), formUbah(d), blokTolakBatal(d)];
+    else if (d.status === S.DISETUJUI) isi = [blokDokumen(d), formSerah(d), blokTolakBatal(d)];
+    else if (d.status === S.DISERAHKAN || d.status === S.KEMBALI_SEBAGIAN) isi = [formKembali(d), blokPerpanjangan(d), blokBaKembali(d)];
+    else if (d.status === S.SELESAI) isi = [d.tindak_lanjut === 'Perlu' ? formTindakLanjut(d) : null, blokBaKembali(d)];
+    isi = isi.filter(Boolean);
+    if (!isi.length) isi = [el('p', { class: 'blok-bidang' }, 'Tidak ada tindakan lanjutan untuk permohonan berstatus ' + d.status + '.')];
+    isi.forEach(function (x) { wadah.appendChild(x); });
+    return wadah;
+  }
+
+  function formUbah(d) {
+    return el('p', null, el('button', { type: 'button', class: 'tombol-teks', onclick: function () { bukaManual(d); } }, 'Ubah data permohonan ini'));
+  }
+
+  // ------------------------------------------------------------------ Diajukan: verifikasi
+  function formVerifikasi(d) {
+    var saran = d.saran_skema || {};
+    var skema = opsi(el('select', { name: 'skema' }), nilaiSkema(), 'Pilih skema');
+    skema.value = saran.skema || '';
+    var catatan = el('textarea', { name: 'catatan', rows: '3', maxlength: '1000' });
+    var tandaWajib = el('span', { class: 'wajib' }, '');
+    var lbl = el('label', { for: uid('cat') }, ['Catatan verifikasi', tandaWajib]);
+    catatan.id = lbl.htmlFor;
+    var idP = catatan.id + '-ptj';
+    catatan.setAttribute('aria-describedby', idP);
+    var ptj = el('p', { class: 'petunjuk', id: idP }, '');
+    function segarkan() {
+      var beda = skema.value && skema.value !== (saran.skema || '');
+      A.teks(tandaWajib, beda ? ' (wajib)' : '');
+      A.teks(ptj, beda ? 'Wajib karena Anda memilih skema yang berbeda dari saran sistem. Tulis dasar keputusannya.' :
+        'Opsional. Wajib diisi bila Anda memilih skema yang berbeda dari saran sistem.');
+    }
+    skema.addEventListener('change', segarkan);
+    segarkan();
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, 'Verifikasi dan tetapkan skema');
+    var catatanSaran = [];
+    catatanSaran.push(el('p', null, ['Saran sistem: ', el('strong', null, saran.skema || 'tidak ada skema'), '.']));
+    if (saran.alasan) catatanSaran.push(el('p', null, 'Alasan: ' + saran.alasan));
+    if (saran.dilayani === false) catatanSaran.push(el('p', null, el('strong', null, 'Kategori peminjam ini tidak dilayani. Pertimbangkan untuk menolak.')));
+    if (saran.perlu_verifikasi) catatanSaran.push(el('p', null, el('strong', null, 'Perlu diperiksa: data kategori dan nama instansi tidak sejalan. Pastikan skema sebelum verifikasi.')));
+    if (saran.catatan) catatanSaran.push(el('p', null, saran.catatan));
+    var form = el('form', { class: 'tumpuk', novalidate: true }, [
+      el('div', { class: saran.perlu_verifikasi || saran.dilayani === false ? 'pesan pesan-awas' : 'blok-bidang' }, catatanSaran),
+      field('Skema', skema, { wajib: true }),
+      el('div', { class: 'field' }, [lbl, catatan, ptj]),
+      el('div', null, tombol)
+    ]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var g = {};
+      if (!skema.value) g.skema = 'Pilih skema peminjaman.';
+      if (skema.value && skema.value !== (saran.skema || '') && !catatan.value.trim()) g.catatan = 'Tulis catatan karena skema berbeda dari saran sistem.';
+      if (Object.keys(g).length) { A.formulir(form).tampilGalat(g); return; }
+      kirim(tombol, form, function () {
+        return A.panggil('pinjamVerifikasi', d.id, { skema: skema.value, catatan: catatan.value.trim() }).then(function (h) {
+          return selesaiAksi(d, (d.kode_tiket || d.id) + ' diverifikasi dengan skema ' + skema.value + '.', h && h.peringatan);
+        });
+      });
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Verifikasi skema' }, [el('h4', null, 'Verifikasi skema'), form]);
+  }
+
+  // ------------------------------------------------------------------ Diverifikasi: setujui
+  function batasStok(d) {
+    var batas = {};
+    var g = (d.cek_stok && Array.isArray(d.cek_stok.galat)) ? d.cek_stok.galat : [];
+    g.forEach(function (x) {
+      var m;
+      if (x.kode === 'ASET_TIDAK_ADA' || x.kode === 'TIDAK_DAPAT_DIPINJAM') batas[x.aset_id] = { n: 0, g: x };
+      else if (x.kode === 'DI_BAWAH_CADANGAN' && (m = /Paling banyak (\d+)/.exec(x.pesan || ''))) batas[x.aset_id] = { n: +m[1], g: x };
+      else if (x.kode === 'STOK_KURANG' && (m = /tersedia (\d+)/.exec(x.pesan || ''))) batas[x.aset_id] = { n: +m[1], g: x };
+      else batas[x.aset_id] = { n: null, g: x };
+    });
+    return batas;
+  }
+
+  function formSetujui(d) {
+    var items = d.items || [];
+    var batas = batasStok(d);
+    var masukan = [];
+    var langsung = el('div', { 'aria-live': 'polite' });
+    var blok = items.map(function (it) {
+      var minta = n(it.jumlah_diminta);
+      var b = batas[it.aset_id];
+      var awal = b && b.n !== null ? Math.min(minta, b.n) : minta;
+      var inp = inputAngka('setuju_' + it.id, 0, Math.max(minta, 0), awal);
+      masukan.push({ it: it, inp: inp, b: b });
+      return el('fieldset', { class: 'pm-butir tumpuk-rapat' }, [
+        el('legend', null, (it.nama_barang || it.aset_id) + (it.satuan ? ' (' + it.satuan + ')' : '')),
+        el('p', { class: 'kecil' }, 'Diminta ' + A.angka(minta) + '. ' + (b && b.n !== null ? 'Menurut cek stok paling banyak ' + A.angka(b.n) + ' boleh disetujui.' : (b ? 'Cek stok menemukan masalah; periksa pesan di bawah.' : 'Cek stok tidak menemukan masalah untuk jumlah ini.'))),
+        field('Jumlah disetujui', inp, { petunjuk: 'Bilangan bulat 0 sampai ' + minta + '. Isi 0 bila barang ini tidak disetujui.' })
+      ]);
+    });
+    function segarkan() {
+      var catatan = [];
+      masukan.forEach(function (m) {
+        var v = Number(m.inp.value);
+        var nama = m.it.nama_barang || m.it.aset_id;
+        if (m.b && m.b.n !== null && v > m.b.n) {
+          catatan.push({ kode: m.b.g.kode, pesan: nama + ': ' + v + ' melebihi batas ' + m.b.n + ' menurut cek stok. ' + (m.b.g.kode === 'DI_BAWAH_CADANGAN' ? 'Server akan meminta alasan untuk melewati cadangan siaga.' : 'Server akan menolak jumlah ini.') });
+        } else if (m.b && m.b.n === null && v > 0) {
+          catatan.push(m.b.g);
+        }
+      });
+      A.kosongkan(langsung);
+      if (catatan.length) {
+        langsung.appendChild(el('div', { class: 'pesan pesan-awas' }, [el('p', null, el('strong', null, 'Masalah stok untuk jumlah yang Anda isi:')), daftarMasalah(catatan)]));
+      } else {
+        langsung.appendChild(el('p', { class: 'kecil' }, 'Jumlah yang Anda isi tidak melewati batas cek stok.'));
+      }
+    }
+    var cad = el('input', { type: 'checkbox', name: 'abaikan_cadangan', id: uid('cad') });
+    var alasan = el('textarea', { name: 'alasan', rows: '3', maxlength: '1000' });
+    var blokCad = el('fieldset', { class: 'pesan pesan-awas tumpuk-rapat', hidden: true }, [
+      el('legend', null, 'Cadangan siaga karhutla'),
+      el('p', null, 'Server menolak karena jumlah ini memakai unit cadangan siaga. Bila barang memang harus keluar, centang di bawah dan tulis alasannya. Keputusan ini dicatat di log.'),
+      el('div', { class: 'field-baris' }, [cad, el('label', { for: cad.id }, 'Tetap setujui di bawah cadangan siaga')]),
+      field('Alasan melewati cadangan', alasan, { wajib: true })
+    ]);
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, 'Setujui peminjaman');
+    var form = el('form', { class: 'tumpuk', novalidate: true }, blok.concat([langsung, blokCad, el('div', null, tombol)]));
+    form.addEventListener('input', segarkan);
+    segarkan();
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var g = {};
+      var ada = false;
+      masukan.forEach(function (m) {
+        var t = m.inp.value.trim();
+        var v = Number(t);
+        if (t === '' || !Number.isInteger(v) || v < 0) g[m.inp.name] = 'Isi bilangan bulat 0 atau lebih.';
+        else if (v > n(m.it.jumlah_diminta)) g[m.inp.name] = 'Tidak boleh melebihi jumlah diminta (' + n(m.it.jumlah_diminta) + ').';
+        if (v > 0) ada = true;
+      });
+      if (!Object.keys(g).length && !ada) g._umum = 'Isi minimal satu barang dengan jumlah lebih dari 0. Untuk menolak seluruhnya, pakai Tolak permohonan.';
+      if (!blokCad.hidden && cad.checked && !alasan.value.trim()) g.alasan = 'Tulis alasan melewati cadangan siaga.';
+      if (Object.keys(g).length) { A.formulir(form).tampilGalat(g); return; }
+      var data = {
+        items: masukan.map(function (m) { return { id: m.it.id, jumlah_disetujui: Number(m.inp.value) }; }),
+        abaikan_cadangan: !blokCad.hidden && cad.checked,
+        alasan: !blokCad.hidden ? alasan.value.trim() : ''
+      };
+      if (tombol.getAttribute('aria-busy') === 'true') return;
+      sibuk(tombol, true);
+      A.formulir(form).bersihGalat();
+      A.panggil('pinjamSetujui', d.id, data).then(function (h) {
+        sibuk(tombol, false);
+        return selesaiAksi(d, (d.kode_tiket || d.id) + ' disetujui. Langkah berikutnya: terbitkan dokumen, lalu serah terima.', h && h.peringatan);
+      }, function (err) {
+        sibuk(tombol, false);
+        if (/cadangan siaga/i.test(err.message) && blokCad.hidden) {
+          blokCad.hidden = false;
+          galatPanel(form, err);
+          cad.focus();
+          return;
+        }
+        galatPanel(form, err);
+      });
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Setujui peminjaman' }, [
+      el('h4', null, 'Setujui peminjaman'),
+      el('p', { class: 'kecil' }, 'Jumlah diisi otomatis dengan jumlah diminta, dibatasi hasil cek stok untuk periode ' + periode(d.tanggal_mulai, d.tanggal_selesai) + '.'),
+      form
+    ]);
+  }
+
+  // ------------------------------------------------------------------ Disetujui: dokumen + serah terima
+  function blokDokumen(d) {
+    var syarat = (d.syarat && Array.isArray(d.syarat.dokumen)) ? d.syarat.dokumen : [];
+    var tahap = syarat.filter(function (x) { return x.tahap === 'sebelum_serah' || x.tahap === 'saat_serah'; });
+    var terbit = {};
+    (d.dokumen || []).forEach(function (x) { terbit[x.jenis_dok] = x; });
+    var daftar = tahap.map(function (x) {
+      if (!x.jenis_dok) {
+        return el('li', null, [A.labelStatus('Berkas luar', 'netral'), ' ', el('strong', null, x.label), el('p', { class: 'kecil redup' }, 'Tidak dibuat sistem. Pastikan berkas aslinya sudah ada sebelum serah terima.')]);
+      }
+      var ada = terbit[x.jenis_dok];
+      var hasil = el('p', { class: 'kecil', 'aria-live': 'polite' }, ada ? ['Nomor ' + (ada.nomor || 'tanpa nomor') + '. ', tautan(ada.file_url, 'Buka dokumen')] : '');
+      var tombol = el('button', { type: 'button', class: 'tombol-kecil' }, (ada ? 'Buat lagi ' : 'Buat ') + x.label);
+      tombol.addEventListener('click', function () { buatDok(d, x.jenis_dok, x.label, tombol, hasil); });
+      return el('li', { class: 'tumpuk-rapat' }, [
+        el('div', { class: 'baris' }, [A.labelStatus(ada ? 'Sudah terbit' : 'Belum terbit', ada ? 'aman' : 'awas'), el('strong', null, x.label), x.wajib !== false ? el('span', { class: 'kecil redup' }, '(wajib ' + (x.tahap === 'saat_serah' ? 'saat serah' : 'sebelum serah') + ')') : null]),
+        hasil, tombol
+      ]);
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Dokumen sebelum serah terima' }, [
+      el('h4', null, 'Dokumen sebelum serah terima'),
+      daftar.length ? el('ul', { class: 'pm-cek' }, daftar) : el('p', { class: 'redup' }, 'Syarat dokumen belum dapat ditentukan karena skema belum ditetapkan.'),
+      (d.syarat && d.syarat.penandatangan && d.syarat.penandatangan.length) ? el('p', { class: 'kecil' }, 'Penanda tangan: ' + d.syarat.penandatangan.join('; ') + '.') : null,
+      (d.syarat && d.syarat.peringatan && d.syarat.peringatan.length) ? el('div', { class: 'pesan pesan-awas' }, d.syarat.peringatan.map(function (p) { return el('p', null, p); })) : null
+    ]);
+  }
+
+  function buatDok(d, jenis, label, tombol, hasil) {
+    if (tombol.getAttribute('aria-busy') === 'true') return;
+    sibuk(tombol, true);
+    A.teks(hasil, 'Membuat ' + label + '...');
+    A.panggil('dokumenBuat', d.id, jenis).then(function (r) {
+      sibuk(tombol, false);
+      r = r || {};
+      A.kosongkan(hasil);
+      hasil.appendChild(document.createTextNode('Terbit dengan nomor ' + (r.nomor || 'tanpa nomor') + '. '));
+      var t = tautan(r.url, 'Buka dokumen');
+      if (t) hasil.appendChild(t);
+      A.umumkan(label + ' terbit dengan nomor ' + (r.nomor || 'tanpa nomor') + '.', 'sukses');
+      t = null;
+      return A.panggil('pinjamGet', d.id).then(function (baru) {
+        // Rincian disegarkan agar daftar dokumen dan tanda "Sudah terbit" ikut berubah; fokus ke panel tindakan.
+        gambarRinci(baru);
+        var j = $('pm-j-aksi'); if (j) j.focus();
+      }, function () { /* rincian lama tetap tampil; hasil sudah diumumkan */ });
+    }, function (e) {
+      sibuk(tombol, false);
+      A.teks(hasil, 'Gagal: ' + e.message);
+      A.umumkan(label + ' gagal dibuat. ' + e.message, 'galat');
+    });
+  }
+
+  function ambilLokasi() {
+    if (cacheLokasi) return Promise.resolve(cacheLokasi);
+    return A.panggil('lokasiList').then(function (l) { cacheLokasi = Array.isArray(l) ? l : []; return cacheLokasi; });
+  }
+
+  function formSerah(d) {
+    var tgl = el('input', { type: 'date', name: 'tanggal_serah', value: hariIni(), max: hariIni() });
+    var petugas = el('input', { type: 'text', name: 'petugas_serah', maxlength: '150', autocomplete: 'name' });
+    var lokasi = el('select', { name: 'lokasi_id' }, el('option', { value: '' }, 'Memuat daftar lokasi...'));
+    lokasi.disabled = true;
+    ambilLokasi().then(function (l) {
+      opsi(lokasi, l.map(function (x) { return { v: x.id, t: x.nama_lokasi + (x.kecamatan ? ', ' + x.kecamatan : '') }; }), 'Tidak ditempatkan di titik lokasi');
+      lokasi.disabled = false;
+    }, function () {
+      opsi(lokasi, [], 'Daftar lokasi gagal dimuat; kosongkan');
+      lokasi.disabled = false;
+    });
+    var peta = el('input', { type: 'checkbox', name: 'tampil_peta', id: uid('peta') });
+    var masukan = [];
+    var blok = (d.items || []).filter(function (it) { return n(it.jumlah_disetujui) > 0; }).map(function (it) {
+      var maks = n(it.jumlah_disetujui);
+      var j = inputAngka('serah_' + it.id, 0, maks, maks);
+      var k = opsi(el('select', { name: 'kondisi_' + it.id }), KONDISI_SERAH, null);
+      masukan.push({ it: it, j: j, k: k });
+      return el('fieldset', { class: 'pm-butir' }, [
+        el('legend', null, (it.nama_barang || it.aset_id) + ' (disetujui ' + A.angka(maks) + (it.satuan ? ' ' + it.satuan : '') + ')'),
+        el('div', { class: 'kisi-isian' }, [
+          field('Jumlah diserahkan', j, { petunjuk: '0 sampai ' + maks + '.' }),
+          field('Kondisi saat diserahkan', k, { petunjuk: 'Barang rusak berat tidak boleh diserahkan.' })
+        ])
+      ]);
+    });
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, 'Catat serah terima');
+    var form = el('form', { class: 'tumpuk', novalidate: true }, [
+      el('div', { class: 'kisi-isian' }, [
+        field('Tanggal serah', tgl, { wajib: true }),
+        field('Petugas BPBD yang menyerahkan', petugas, { wajib: true }),
+        field('Titik lokasi penempatan', lokasi, { petunjuk: 'Opsional. Pilih bila barang ditempatkan di titik yang tercatat.' })
+      ]),
+      el('div', { class: 'field-baris' }, [peta, el('label', { for: peta.id }, 'Tampilkan sebagai titik dukungan di peta publik (hanya total unit)')]),
+      blok.length ? el('div', { class: 'tumpuk-rapat' }, blok) : el('p', { class: 'pesan pesan-awas' }, 'Tidak ada barang dengan jumlah disetujui lebih dari 0.'),
+      el('div', null, tombol)
+    ]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var g = {};
+      if (!tgl.value) g.tanggal_serah = 'Isi tanggal serah.';
+      else if (tgl.value > hariIni()) g.tanggal_serah = 'Tanggal serah tidak boleh setelah hari ini.';
+      if (!petugas.value.trim()) g.petugas_serah = 'Isi nama petugas yang menyerahkan.';
+      var ada = false;
+      masukan.forEach(function (m) {
+        var v = Number(m.j.value);
+        if (m.j.value.trim() === '' || !Number.isInteger(v) || v < 0) g[m.j.name] = 'Isi bilangan bulat 0 atau lebih.';
+        else if (v > n(m.it.jumlah_disetujui)) g[m.j.name] = 'Tidak boleh melebihi jumlah disetujui (' + n(m.it.jumlah_disetujui) + ').';
+        if (v > 0) ada = true;
+      });
+      if (!Object.keys(g).length && !ada) g._umum = 'Isi minimal satu barang dengan jumlah diserahkan lebih dari 0.';
+      if (Object.keys(g).length) { A.formulir(form).tampilGalat(g); return; }
+      kirim(tombol, form, function () {
+        return A.panggil('pinjamSerahkan', d.id, {
+          tanggal_serah: tgl.value, petugas_serah: petugas.value.trim(), lokasi_id: lokasi.value, tampil_peta: peta.checked,
+          items: masukan.map(function (m) { return { id: m.it.id, jumlah_serah: Number(m.j.value), kondisi_serah: m.k.value }; })
+        }).then(function (h) {
+          return selesaiAksi(d, (d.kode_tiket || d.id) + ' tercatat diserahkan tanggal ' + A.tanggal(tgl.value) + '.', h && h.peringatan);
+        });
+      });
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Serah terima' }, [
+      el('h4', null, 'Serah terima'),
+      el('p', { class: 'kecil' }, 'Server menolak serah terima bila dokumen wajib di atas belum terbit.'),
+      form
+    ]);
+  }
+
+  // ------------------------------------------------------------------ Diserahkan / Kembali Sebagian
+  function sisaDiLuar(it) { return Math.max(0, n(it.jumlah_serah) - n(it.jumlah_kembali) - n(it.jumlah_hilang)); }
+
+  function formKembali(d) {
+    var tgl = el('input', { type: 'date', name: 'tanggal_kembali', value: hariIni(), max: hariIni() });
+    var petugas = el('input', { type: 'text', name: 'petugas_terima', maxlength: '150', autocomplete: 'name' });
+    var masukan = [];
+    var blok = (d.items || []).filter(function (it) { return sisaDiLuar(it) > 0; }).map(function (it) {
+      var sisa = sisaDiLuar(it);
+      var m = {
+        it: it, sisa: sisa,
+        k: inputAngka('kembali_' + it.id, 0, sisa, 0),
+        kon: opsi(el('select', { name: 'kondisi_' + it.id }), KONDISI_KEMBALI, 'Pilih bila ada yang kembali'),
+        r: inputAngka('rusak_' + it.id, 0, sisa, 0),
+        h: inputAngka('hilang_' + it.id, 0, sisa, 0),
+        c: el('input', { type: 'text', name: 'catatan_' + it.id, maxlength: '1000', value: it.catatan || '' })
+      };
+      masukan.push(m);
+      return el('fieldset', { class: 'pm-butir' }, [
+        el('legend', null, (it.nama_barang || it.aset_id) + ': masih di luar ' + A.angka(sisa) + (it.satuan ? ' ' + it.satuan : '')),
+        el('div', { class: 'kisi-isian' }, [
+          field('Jumlah kembali kali ini', m.k, { petunjuk: '0 sampai ' + sisa + '.' }),
+          field('Kondisi yang kembali', m.kon),
+          field('Dari yang kembali, rusak', m.r, { petunjuk: 'Tidak boleh lebih dari jumlah kembali.' }),
+          field('Hilang', m.h),
+          field('Catatan barang', m.c, { penuh: true })
+        ])
+      ]);
+    });
+    var pratinjau = el('div', { 'aria-live': 'polite' });
+    function hitungPratinjau() {
+      var baris = [];
+      var lunas = true;
+      masukan.forEach(function (m) {
+        var k = n(m.k.value), r = n(m.r.value), h = n(m.h.value);
+        if (k + h < m.sisa) lunas = false;
+        if (r + h > 0) {
+          var nama = m.it.nama_barang || m.it.aset_id;
+          var t = 'Jumlah aset ' + nama + ' (' + m.it.aset_id + ') berkurang ' + (r + h) + ' unit';
+          var urai = [];
+          if (r) urai.push(r + ' rusak');
+          if (h) urai.push(h + ' hilang');
+          t += ' (' + urai.join(', ') + ').';
+          if (r) t += ' Yang rusak dicatat sebagai baris aset baru berkondisi ' + (m.kon.value === 'Rusak Ringan' || m.kon.value === 'Rusak Berat' ? m.kon.value : 'Rusak Berat') + ' dan tidak dapat dipinjam.';
+          baris.push(t);
+        }
+      });
+      if (!masukan.length) lunas = false;
+      return { baris: baris, lunas: lunas };
+    }
+    function segarkan() {
+      var p = hitungPratinjau();
+      A.kosongkan(pratinjau);
+      var anak = [el('p', null, ['Setelah disimpan, status menjadi ', el('strong', null, p.lunas ? S.SELESAI : S.KEMBALI_SEBAGIAN), '.'])];
+      if (p.baris.length) {
+        anak.push(el('p', null, el('strong', null, 'Dampak ke data aset:')));
+        anak.push(el('ul', { class: 'pm-masalah' }, p.baris.map(function (t) { return el('li', null, t); })));
+        anak.push(el('p', null, 'Peminjaman ini akan ditandai perlu tindak lanjut.'));
+      } else {
+        anak.push(el('p', { class: 'kecil' }, 'Tidak ada barang rusak atau hilang; data aset tidak berubah.'));
+      }
+      pratinjau.appendChild(el('div', { class: p.baris.length ? 'pesan pesan-awas' : 'blok-bidang' }, anak));
+    }
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, 'Catat pengembalian');
+    var form = el('form', { class: 'tumpuk', novalidate: true }, [
+      el('div', { class: 'kisi-isian' }, [field('Tanggal kembali', tgl, { wajib: true }), field('Petugas BPBD yang menerima', petugas, { wajib: true })]),
+      blok.length ? el('div', { class: 'tumpuk-rapat' }, blok) : el('p', { class: 'blok-bidang' }, 'Semua barang sudah kembali atau tercatat hilang.'),
+      pratinjau,
+      el('div', null, tombol)
+    ]);
+    form.addEventListener('input', segarkan);
+    form.addEventListener('change', segarkan);
+    segarkan();
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var g = {};
+      if (!tgl.value) g.tanggal_kembali = 'Isi tanggal kembali.';
+      else if (tgl.value > hariIni()) g.tanggal_kembali = 'Tanggal kembali tidak boleh setelah hari ini.';
+      else if (d.tanggal_serah && tgl.value < String(d.tanggal_serah).slice(0, 10)) g.tanggal_kembali = 'Tanggal kembali tidak boleh sebelum tanggal serah.';
+      if (!petugas.value.trim()) g.petugas_terima = 'Isi nama petugas yang menerima.';
+      var unit = 0;
+      masukan.forEach(function (m) {
+        [m.k, m.r, m.h].forEach(function (x) {
+          var v = Number(x.value);
+          if (x.value.trim() === '' || !Number.isInteger(v) || v < 0) g[x.name] = 'Isi bilangan bulat 0 atau lebih.';
+        });
+        var k = n(m.k.value), r = n(m.r.value), h = n(m.h.value);
+        if (!g[m.r.name] && r > k) g[m.r.name] = 'Jumlah rusak tidak boleh lebih dari jumlah kembali (' + k + ').';
+        if (!g[m.k.name] && k + h > m.sisa) g[m.k.name] = 'Kembali ditambah hilang (' + (k + h) + ') melebihi yang masih di luar (' + m.sisa + ').';
+        if (k > 0 && !m.kon.value) g[m.kon.name] = 'Pilih kondisi barang yang kembali.';
+        if (k > 0 && m.kon.value && m.kon.value !== 'Baik' && r === 0) g[m.r.name] = 'Kondisi ' + m.kon.value + ': isi jumlah yang rusak.';
+        unit += k + h;
+      });
+      if (!Object.keys(g).length && unit === 0) g._umum = 'Isi jumlah kembali atau hilang minimal satu unit pada satu barang.';
+      if (Object.keys(g).length) { A.formulir(form).tampilGalat(g); return; }
+      var p = hitungPratinjau();
+      var isi = [el('p', null, 'Status akan menjadi ' + (p.lunas ? S.SELESAI : S.KEMBALI_SEBAGIAN) + '.')];
+      if (p.baris.length) isi.push(el('ul', null, p.baris.map(function (t) { return el('li', null, t); })), el('p', null, 'Perubahan data aset tidak dapat dibatalkan dari panel ini.'));
+      A.dialogKonfirmasi('Simpan pengembalian?', isi, 'Ya, simpan pengembalian', { bahaya: p.baris.length > 0, labelTidak: 'Periksa lagi' }).then(function (ya) {
+        if (!ya) return;
+        kirim(tombol, form, function () {
+          return A.panggil('pinjamKembalikan', d.id, {
+            tanggal_kembali: tgl.value, petugas_terima: petugas.value.trim(),
+            items: masukan.map(function (m) {
+              return { id: m.it.id, jumlah_kembali: n(m.k.value), kondisi_kembali: n(m.k.value) > 0 ? m.kon.value : '', jumlah_rusak: n(m.r.value), jumlah_hilang: n(m.h.value), catatan: m.c.value.trim() };
+            })
+          }).then(function (h) {
+            var st = h && h.pinjam && h.pinjam.status;
+            return selesaiAksi(d, 'Pengembalian ' + (d.kode_tiket || d.id) + ' tercatat' + (st ? '; status sekarang ' + st : '') + '.', h && h.peringatan);
+          });
+        });
+      });
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Catat pengembalian' }, [
+      el('h4', null, 'Catat pengembalian'),
+      el('p', { class: 'kecil' }, 'Isi jumlah yang kembali kali ini saja, bukan jumlah total.'),
+      form
+    ]);
+  }
+
+  function blokBaKembali(d) {
+    var ada = (d.dokumen || []).filter(function (x) { return x.jenis_dok === 'BA_PENGEMBALIAN'; });
+    var label = labelDok('BA_PENGEMBALIAN') || 'Berita Acara Pengembalian';
+    var hasil = el('p', { class: 'kecil', 'aria-live': 'polite' }, ada.length ? 'Sudah terbit ' + ada.length + ' kali; terakhir nomor ' + (ada[ada.length - 1].nomor || 'tanpa nomor') + '.' : 'Belum terbit.');
+    var tombol = el('button', { type: 'button' }, (ada.length ? 'Buat lagi ' : 'Buat ') + label);
+    tombol.addEventListener('click', function () { buatDok(d, 'BA_PENGEMBALIAN', label, tombol, hasil); });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': label }, [el('h4', null, label), hasil, el('div', null, tombol)]);
+  }
+
+  function blokPerpanjangan(d) {
+    var tunggu = (d.perpanjangan || []).filter(function (r) { return r.status === 'Diajukan'; });
+    if (!tunggu.length) return null;
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Perpanjangan menunggu keputusan' }, [el('h4', null, 'Perpanjangan menunggu keputusan')].concat(tunggu.map(function (r) {
+      var cat = el('textarea', { name: 'catatan', rows: '2', maxlength: '1000' });
+      var form = el('form', { class: 'tumpuk-rapat', novalidate: true });
+      var tS = el('button', { type: 'button', class: 'tombol-utama' }, 'Setujui perpanjangan');
+      var tT = el('button', { type: 'button', class: 'tombol-bahaya' }, 'Tolak perpanjangan');
+      function putus(setuju, tombol) {
+        if (!setuju && !cat.value.trim()) { A.formulir(form).tampilGalat({ catatan: 'Tulis alasan penolakan perpanjangan.' }); return; }
+        kirim(tombol, form, function () {
+          return A.panggil('perpanjanganPutus', r.id, setuju, cat.value.trim()).then(function (h) {
+            return selesaiAksi(d, 'Perpanjangan ' + (setuju ? 'disetujui; tanggal selesai menjadi ' + A.tanggal(String(r.tanggal_selesai_baru).slice(0, 10)) : 'ditolak') + '.', h && h.peringatan);
+          });
+        });
+      }
+      tS.addEventListener('click', function () { putus(true, tS); });
+      tT.addEventListener('click', function () { putus(false, tT); });
+      form.addEventListener('submit', function (e) { e.preventDefault(); });
+      form.appendChild(el('p', null, 'Diajukan ' + A.tanggal(String(r.dibuat || '').slice(0, 10)) + (r.diajukan_oleh ? ' lewat ' + r.diajukan_oleh : '') + ': selesai ' + A.tanggal(String(r.tanggal_selesai_lama || d.tanggal_selesai || '').slice(0, 10)) + ' diperpanjang ke ' + A.tanggal(String(r.tanggal_selesai_baru || '').slice(0, 10)) + '.'));
+      if (r.alasan) form.appendChild(el('p', { class: 'pm-teks-panjang' }, 'Alasan: ' + r.alasan));
+      form.appendChild(field('Catatan keputusan', cat, { petunjuk: 'Wajib bila menolak.' }));
+      form.appendChild(el('div', { class: 'pm-aksi-tombol' }, [tS, tT]));
+      return form;
+    })));
+  }
+
+  // ------------------------------------------------------------------ Selesai: tindak lanjut
+  function formTindakLanjut(d) {
+    var cat = el('textarea', { name: 'catatan', rows: '3', maxlength: '1000' });
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, 'Tandai tindak lanjut selesai');
+    var form = el('form', { class: 'tumpuk', novalidate: true }, [
+      field('Catatan tindak lanjut', cat, { wajib: true, petunjuk: 'Misalnya perbaikan, penggantian, atau nomor berita acara kerusakan.' }),
+      el('div', null, tombol)
+    ]);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!cat.value.trim()) { A.formulir(form).tampilGalat({ catatan: 'Tulis catatan tindak lanjut.' }); return; }
+      kirim(tombol, form, function () {
+        return A.panggil('tindakLanjutSelesai', d.id, cat.value.trim()).then(function () {
+          return selesaiAksi(d, 'Tindak lanjut ' + (d.kode_tiket || d.id) + ' ditandai selesai.');
+        });
+      });
+    });
+    return el('section', { class: 'blok tumpuk-rapat', 'aria-label': 'Tindak lanjut barang rusak atau hilang' }, [
+      el('h4', null, 'Tindak lanjut barang rusak atau hilang'),
+      el('p', { class: 'kecil' }, 'Barang rusak atau hilang sudah dikurangkan dari data aset. Catat penyelesaiannya di sini.'),
+      form
+    ]);
+  }
+
+  // ------------------------------------------------------------------ catat manual / ubah
+  function ambilAset() {
+    if (cacheAset) return Promise.resolve(cacheAset);
+    return A.panggil('asetList', {}).then(function (l) {
+      cacheAset = (Array.isArray(l) ? l : []).filter(function (a) { return String(a.dapat_dipinjam).toUpperCase() === 'TRUE' || a.dapat_dipinjam === true; });
+      return cacheAset;
+    });
+  }
+
+  function bukaManual(lama) {
+    lama = (lama && lama.id) ? lama : null;
+    pilihId = lama ? lama.id : '';
+    tandaiPilih();
+    var urut = ++urutRinci;
+    A.keadaan(wRinci, 'memuat', 'Menyiapkan formulir...');
+    ambilAset().then(function (aset) {
+      if (urut !== urutRinci) return;
+      gambarManual(lama, aset);
+    }, function (e) {
+      if (urut !== urutRinci) return;
+      A.keadaan(wRinci, 'galat', 'Daftar aset gagal dimuat, jadi formulir belum dapat dibuka. ' + e.message, { ulang: function () { bukaManual(lama); } });
+    });
+  }
+
+  function gambarManual(lama, aset) {
+    var K = A.konfig;
+    var kat = K.KATEGORI_PEMINJAM || {};
+    A.kosongkan(wRinci);
+    var form = el('form', { class: 'tumpuk', novalidate: true });
+    function sel(name, daftar, kosong) { return opsi(el('select', { name: name }), daftar, kosong); }
+    function teksIn(name, o) { return el('input', Object.assign({ type: 'text', name: name, maxlength: '150' }, o || {})); }
+    var skemaSel = sel('skema', nilaiSkema(), 'Tetapkan otomatis dari kategori');
+    if (lama && lama.status === S.DIVERIFIKASI) skemaSel.disabled = true;
+    var barisItem = el('div', { class: 'tumpuk-rapat' });
+    var nomor = 0;
+    var opsiAset = aset.map(function (a) { return { v: a.id, t: a.nama_barang + (a.satuan ? ' (' + a.satuan + ')' : '') + (a.nama_lokasi ? ', ' + a.nama_lokasi : '') }; });
+    function tambahItem(nilai) {
+      nomor += 1;
+      var s = sel('aset_' + nomor, opsiAset, 'Pilih barang');
+      var j = inputAngka('jumlah_' + nomor, 1, 9999, nilai ? nilai.jumlah : 1);
+      if (nilai) s.value = nilai.aset_id;
+      var baris = el('div', { class: 'pm-item-baris', dataset: { item: String(nomor) } });
+      var hapus = el('button', { type: 'button', class: 'tombol-kecil', onclick: function () {
+        baris.parentNode.removeChild(baris);
+        A.umumkan('Satu baris barang dihapus.', 'info');
+        tTambah.focus();
+      } }, 'Hapus barang');
+      baris.appendChild(field('Barang ' + nomor, s));
+      baris.appendChild(field('Jumlah', j));
+      baris.appendChild(hapus);
+      barisItem.appendChild(baris);
+      return s;
+    }
+    var tTambah = el('button', { type: 'button', onclick: function () { tambahItem(null).focus(); } }, 'Tambah barang');
+    var tombol = el('button', { type: 'submit', class: 'tombol-utama' }, lama ? 'Simpan perubahan' : 'Simpan peminjaman');
+    var tBatal = el('button', { type: 'button', onclick: function () { if (lama) bukaRinci(lama.id, true); else { rincianKosong(); $('pm-manual').focus(); } } }, 'Batal');
+
+    form.appendChild(el('div', { class: 'kisi-isian' }, [
+      field('Kategori peminjam', sel('kategori_peminjam', Object.keys(kat).map(function (k) { return { v: k, t: kat[k].label }; }), 'Pilih kategori'), { wajib: true, penuh: true }),
+      field('Skema', skemaSel, { petunjuk: lama && lama.status === S.DIVERIFIKASI ? 'Skema sudah diverifikasi dan tidak dapat diganti.' : 'Kosongkan agar sistem menetapkan dari kategori; Anda tetap memverifikasinya nanti.', penuh: true }),
+      field('Instansi peminjam', teksIn('instansi_peminjam'), { wajib: true }),
+      field('Nama penanggung jawab', teksIn('nama_pj', { autocomplete: 'name' }), { wajib: true }),
+      field('Jabatan penanggung jawab', teksIn('jabatan_pj'), { wajib: true }),
+      field('NIP', teksIn('nip_pj', { inputmode: 'numeric' })),
+      field('Telepon', teksIn('telepon', { type: 'tel', autocomplete: 'tel' }), { wajib: true }),
+      field('Email', teksIn('email', { type: 'email', autocomplete: 'email' })),
+      field('Keperluan', el('textarea', { name: 'keperluan', rows: '3', maxlength: '1000' }), { wajib: true, penuh: true }),
+      field('Jenis kejadian', sel('jenis_kejadian', K.JENIS_KEJADIAN || [], 'Pilih jenis kejadian'), { wajib: true }),
+      field('Kecamatan', sel('kecamatan', K.KECAMATAN || [], 'Pilih kecamatan'), { wajib: true }),
+      field('Lokasi penggunaan', teksIn('lokasi_penggunaan'), { wajib: true, penuh: true }),
+      field('Lintang', el('input', { type: 'number', name: 'lat', step: 'any', min: '-4.5', max: '-1' }), { petunjuk: 'Opsional, misalnya -3.41.' }),
+      field('Bujur', el('input', { type: 'number', name: 'lng', step: 'any', min: '114', max: '117' }), { petunjuk: 'Opsional, misalnya 114.85.' }),
+      field('Tanggal mulai', el('input', { type: 'date', name: 'tanggal_mulai' }), { wajib: true, petunjuk: 'Tanggal lampau boleh untuk mencatat peminjaman kertas.' }),
+      field('Tanggal selesai', el('input', { type: 'date', name: 'tanggal_selesai' }), { wajib: true }),
+      field('Nomor surat permohonan', teksIn('nomor_surat_permohonan')),
+      field('Tanggal surat permohonan', el('input', { type: 'date', name: 'tanggal_surat_permohonan' })),
+      field('Catatan', el('textarea', { name: 'catatan', rows: '2', maxlength: '1000' }), { penuh: true })
+    ]));
+    form.appendChild(el('fieldset', { class: 'tumpuk-rapat' }, [
+      el('legend', null, 'Barang yang dipinjam'),
+      aset.length ? null : el('p', { class: 'pesan pesan-awas' }, 'Belum ada aset yang dapat dipinjam. Tambahkan aset di tab Aset lebih dulu.'),
+      el('input', { type: 'hidden', name: 'items' }),
+      barisItem,
+      el('div', null, tTambah)
+    ]));
+    form.appendChild(el('div', { class: 'pm-aksi-tombol' }, [tombol, tBatal]));
+
+    var F = A.formulir(form);
+    if (lama) {
+      var nilai = {};
+      ['kategori_peminjam', 'skema', 'instansi_peminjam', 'nama_pj', 'jabatan_pj', 'nip_pj', 'telepon', 'email', 'keperluan', 'jenis_kejadian',
+        'kecamatan', 'lokasi_penggunaan', 'lat', 'lng', 'nomor_surat_permohonan', 'catatan'].forEach(function (k) { nilai[k] = lama[k]; });
+      ['tanggal_mulai', 'tanggal_selesai', 'tanggal_surat_permohonan'].forEach(function (k) { nilai[k] = String(lama[k] || '').slice(0, 10); });
+      F.isi(nilai);
+      (lama.items || []).forEach(function (it) { tambahItem({ aset_id: it.aset_id, jumlah: n(it.jumlah_diminta) || 1 }); });
+    }
+    if (!barisItem.firstChild) tambahItem(null);
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = F.bacaNilai();
+      var header = {};
+      Object.keys(v).forEach(function (k) { if (!/^(aset|jumlah)_\d+$/.test(k) && k !== 'items') header[k] = v[k]; });
+      if (lama) header.id = lama.id;
+      if (skemaSel.disabled) delete header.skema;
+      var items = [];
+      var g = {};
+      Array.prototype.forEach.call(barisItem.querySelectorAll('.pm-item-baris'), function (b) {
+        var no = b.dataset.item;
+        var a = v['aset_' + no], j = v['jumlah_' + no];
+        if (!a) { g['aset_' + no] = 'Pilih barang, atau hapus baris ini.'; return; }
+        if (j === '' || !Number.isInteger(j) || j < 1 || j > 9999) { g['jumlah_' + no] = 'Isi bilangan bulat 1 sampai 9999.'; return; }
+        items.push({ aset_id: a, jumlah: j });
+      });
+      if (!items.length && !Object.keys(g).length) g.items = 'Tambahkan minimal satu barang.';
+      if (Object.keys(g).length) { F.tampilGalat(g); return; }
+      if (tombol.getAttribute('aria-busy') === 'true') return;
+      sibuk(tombol, true);
+      F.bersihGalat();
+      A.panggil('pinjamSimpan', header, items).then(function (h) {
+        sibuk(tombol, false);
+        h = h || {};
+        if (!h.ok) {
+          var gs = h.galat || {};
+          var petakan = {};
+          Object.keys(gs).forEach(function (k) {
+            if (/^items/.test(k)) petakan.items = gs[k]; else petakan[k] = gs[k];
+          });
+          if (!Object.keys(petakan).length) petakan._umum = 'Data belum dapat disimpan. Periksa isian lalu coba lagi.';
+          F.tampilGalat(petakan);
+          return;
+        }
+        muatDaftar();
+        return bukaRinci(h.id, true).then(function () {
+          A.umumkan(lama ? 'Perubahan ' + (h.kode_tiket || h.id) + ' disimpan.' : 'Peminjaman manual tercatat dengan kode ' + (h.kode_tiket || h.id) + ' berstatus Diajukan. Lanjutkan dengan verifikasi skema.', 'sukses');
+        });
+      }, function (err) {
+        sibuk(tombol, false);
+        F.tampilGalat({ _server: err.message });
+      });
+    });
+
+    wRinci.appendChild(el('h3', { class: 'judul-bagian', id: 'pm-j-rinci', tabindex: '-1' }, lama ? 'Ubah permohonan ' + (lama.kode_tiket || lama.id) : 'Catat peminjaman manual'));
+    wRinci.appendChild(el('p', { class: 'kecil' }, lama ? 'Perubahan hanya boleh selama status Diajukan atau Diverifikasi. Daftar barang diganti seluruhnya.' : 'Untuk permohonan yang datang lewat surat atau telepon. Kode tiket dibuat otomatis; pemohon tidak mendapat PIN.'));
+    wRinci.appendChild(form);
+    $('pm-j-rinci').focus();
+  }
+
+  // ------------------------------------------------------------------ pasang
+  fSaring.addEventListener('submit', function (e) { e.preventDefault(); muatDaftar(); });
+  ['pm-f-status', 'pm-f-skema', 'pm-f-tempo', 'pm-f-khusus'].forEach(function (id) { $(id).addEventListener('change', muatDaftar); });
+  $('pm-f-ulang').addEventListener('click', ulangSaring);
+  $('pm-manual').addEventListener('click', function () { bukaManual(null); });
+
+  A.daftar('permohonan', {
+    judul: 'Permohonan',
+    tampil: function (param) {
+      param = param || {};
+      isiSaring();
+      var adaParam = param.status || param.skema || param.jatuh_tempo || param.perpanjangan || param.tindak_lanjut || param.cari;
+      if (adaParam) {
+        fSaring.reset();
+        if (param.status) $('pm-f-status').value = param.status;
+        if (param.skema) $('pm-f-skema').value = param.skema;
+        if (param.jatuh_tempo) $('pm-f-tempo').value = param.jatuh_tempo;
+        if (param.cari) $('pm-f-cari').value = param.cari;
+        if (param.perpanjangan) $('pm-f-khusus').value = 'perpanjangan';
+        else if (param.tindak_lanjut) $('pm-f-khusus').value = 'tindak_lanjut';
+      }
+      var janji = muatDaftar();
+      if (param.id) return bukaRinci(String(param.id), true);
+      if (!pilihId && !wRinci.firstChild) rincianKosong();
+      else if (pilihId) bukaRinci(pilihId, false);
+      return janji;
+    }
+  });
+});
+</script>

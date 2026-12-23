@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SIPAKAT BPBD Kabupaten Banjar: pinjam pakai peralatan kebencanaan</title>
+  <base target="_blank">
+  <?!= include_('public/Gaya') ?>
+  <?!= include_('public/Skrip') ?>
+</head>
+<body>
+  <a class="lewati" href="#isi">Langsung ke isi halaman</a>
+
+  <header class="kepala">
+    <div class="kepala__atas">
+      <p class="merek">
+        <span class="merek__nama">SIPAKAT</span>
+        <span class="merek__ket">Pinjam pakai peralatan kebencanaan BPBD Kabupaten Banjar</span>
+      </p>
+      <p class="kepala__siaga">
+        <span class="label-gudang" id="status-siaga">
+          <span class="label-gudang__kunci">Status siaga karhutla:</span>
+          <span id="status-siaga-nilai">sedang dimuat</span>
+        </span>
+      </p>
+    </div>
+    <nav class="navigasi" aria-label="Halaman portal">
+      <ul class="navigasi__daftar">
+        <li class="navigasi__butir"><a class="navigasi__taut" href="#/beranda" data-rute="beranda">Beranda</a></li>
+        <li class="navigasi__butir"><a class="navigasi__taut" href="#/katalog" data-rute="katalog">Katalog</a></li>
+        <li class="navigasi__butir"><a class="navigasi__taut" href="#/skema" data-rute="skema">Cek skema</a></li>
+        <li class="navigasi__butir"><a class="navigasi__taut" href="#/ajukan" data-rute="ajukan">Ajukan</a></li>
+        <li class="navigasi__butir"><a class="navigasi__taut" href="#/lacak" data-rute="lacak">Lacak</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="isi" tabindex="-1">
+    <noscript>
+      <div class="wadah">
+        <h1>Portal SIPAKAT memerlukan JavaScript</h1>
+        <div class="pesan pesan--awas">
+          <p>Aktifkan JavaScript di peramban Anda, lalu muat ulang halaman ini. Bila tidak bisa, datang langsung ke kantor BPBD Kabupaten Banjar untuk mengajukan peminjaman peralatan.</p>
+        </div>
+      </div>
+    </noscript>
+
+    <!-- Keadaan seluruh aplikasi: memuat data awal, atau galat dengan tombol "Coba lagi". Diisi Skrip. -->
+    <div class="wadah" id="keadaan-aplikasi" hidden>
+      <h1 id="keadaan-aplikasi-judul">Membuka portal</h1>
+      <div id="keadaan-aplikasi-isi"></div>
+    </div>
+
+    <!-- Pemberitahuan saat portal ditutup sementara (publikAwal().portal_aktif = false). Diisi Skrip. -->
+    <div class="wadah wadah--pemberitahuan" id="pemberitahuan-portal" hidden></div>
+
+    <section data-hal="beranda" hidden>
+      <?!= include_('public/HalBeranda') ?>
+    </section>
+    <section data-hal="katalog" hidden>
+      <?!= include_('public/HalKatalog') ?>
+    </section>
+    <section data-hal="skema" hidden>
+      <?!= include_('public/HalSkema') ?>
+    </section>
+    <section data-hal="ajukan" hidden>
+      <?!= include_('public/HalAjukan') ?>
+    </section>
+    <section data-hal="lacak" hidden>
+      <?!= include_('public/HalLacak') ?>
+    </section>
+  </main>
+
+  <footer class="kaki">
+    <div class="kaki__isi">
+      <p class="kaki__instansi">Badan Penanggulangan Bencana Daerah Kabupaten Banjar</p>
+      <p id="kaki-kontak" hidden>Kontak: <span id="kaki-kontak-nilai"></span></p>
+      <p class="kaki__catatan">Angka di portal ini hanya jumlah total unit, bukan rincian stok per jenis barang.</p>
+      <p class="kaki__catatan" id="kaki-versi" hidden></p>
+    </div>
+  </footer>
+
+  <!-- Area pengumuman global untuk pembaca layar. Diisi lewat SIPAKAT_UI.umumkan(pesan, jenis). -->
+  <div class="sr-only" id="siaran-sopan" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div class="sr-only" id="siaran-tegas" role="alert" aria-live="assertive" aria-atomic="true"></div>
+</body>
+</html>

@@ -1,0 +1,9 @@
+node_modules/
+.clasp.json
+.clasprc.json
+.superpowers/
+graphify-out/cache/
+test-results/
+playwright-report/
+tools/pratinjau/.data/
+*.log

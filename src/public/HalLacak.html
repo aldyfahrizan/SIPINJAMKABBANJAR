@@ -1,0 +1,427 @@
+<style>
+  section[data-hal="lacak"] .lk-form { max-width: var(--lebar-baca); }
+  section[data-hal="lacak"] .lk-pin { display: flex; gap: var(--j2); align-items: stretch; }
+  section[data-hal="lacak"] .lk-pin input { flex: 1 1 auto; min-width: 0; }
+  section[data-hal="lacak"] .lk-pin .tombol { flex: 0 0 auto; }
+  section[data-hal="lacak"] .lk-kepala { display: flex; flex-wrap: wrap; gap: var(--j3); align-items: center; }
+  section[data-hal="lacak"] .lk-langkah { list-style: none; margin: 0; padding: 0; }
+  section[data-hal="lacak"] .lk-langkah li {
+    display: flex; flex-wrap: wrap; gap: var(--j2) var(--j3); align-items: baseline;
+    padding: var(--j3) 0 var(--j3) var(--j4); border-left: 3px dashed var(--garis-kuat);
+  }
+  section[data-hal="lacak"] .lk-langkah li[data-tahap="selesai"] { border-left-style: solid; }
+  section[data-hal="lacak"] .lk-langkah li[data-tahap="kini"] { border-left: 6px solid var(--tinta); background: var(--bidang); }
+  section[data-hal="lacak"] .lk-langkah .lk-tahap { font-size: 14px; color: var(--tinta-2); }
+  section[data-hal="lacak"] .lk-dok { list-style: none; margin: 0; padding: 0; }
+  section[data-hal="lacak"] .lk-dok li { padding: var(--j3) 0; border-bottom: 1px solid var(--garis); }
+  section[data-hal="lacak"] #lk-hasil:focus, section[data-hal="skema"] #sk-hasil:focus { outline: none; }
+  section[data-hal="lacak"] dialog { max-width: min(32rem, calc(100vw - 32px)); }
+</style>
+
+<h1>Lacak tiket</h1>
+<p class="pengantar lebar-baca">Masukkan kode tiket dan PIN yang Anda terima saat mengirim permohonan. Keduanya hanya disimpan selama halaman ini terbuka.</p>
+
+<form class="lk-form tumpuk bagian" id="lk-form" novalidate>
+  <div class="bidang">
+    <label class="bidang__label" for="lk-kode">Kode tiket</label>
+    <p class="bidang__petunjuk" id="lk-kode-petunjuk">Contoh: SPK-2612-ABCDE</p>
+    <input id="lk-kode" name="kode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" aria-describedby="lk-kode-petunjuk lk-kode-galat">
+    <p class="bidang__galat" id="lk-kode-galat"></p>
+  </div>
+  <div class="bidang bidang--pendek">
+    <label class="bidang__label" for="lk-pin">PIN (6 angka)</label>
+    <div class="lk-pin">
+      <input id="lk-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-describedby="lk-pin-galat">
+      <button type="button" class="tombol" id="lk-lihat-pin" aria-pressed="false" aria-controls="lk-pin">Tampilkan</button>
+    </div>
+    <p class="bidang__galat" id="lk-pin-galat"></p>
+  </div>
+  <div id="lk-pesan-form" aria-live="polite"></div>
+  <div class="baris-tombol">
+    <button type="submit" class="tombol tombol--utama" id="lk-kirim">Cek status</button>
+  </div>
+</form>
+
+<div id="lk-hasil" class="bagian" tabindex="-1" aria-live="polite"></div>
+
+<dialog id="lk-dlg-panjang" aria-labelledby="lk-dlg-panjang-judul">
+  <form method="dialog" id="lk-form-panjang" novalidate>
+    <div class="dialog__kepala"><h2 id="lk-dlg-panjang-judul">Ajukan perpanjangan</h2></div>
+    <div class="dialog__isi tumpuk">
+      <p id="lk-panjang-kini" class="keterangan"></p>
+      <div class="bidang bidang--pendek">
+        <label class="bidang__label" for="lk-panjang-tgl">Tanggal selesai baru</label>
+        <input id="lk-panjang-tgl" type="date" aria-describedby="lk-panjang-tgl-galat">
+        <p class="bidang__galat" id="lk-panjang-tgl-galat"></p>
+      </div>
+      <div class="bidang">
+        <label class="bidang__label" for="lk-panjang-alasan">Alasan perpanjangan</label>
+        <textarea id="lk-panjang-alasan" rows="3" maxlength="500" aria-describedby="lk-panjang-alasan-galat"></textarea>
+        <p class="bidang__galat" id="lk-panjang-alasan-galat"></p>
+      </div>
+      <div id="lk-panjang-pesan"></div>
+    </div>
+    <div class="dialog__kaki baris-tombol">
+      <button type="submit" class="tombol tombol--utama" id="lk-panjang-kirim" value="kirim">Kirim pengajuan</button>
+      <button type="button" class="tombol" data-tutup>Batal</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="lk-dlg-batal" aria-labelledby="lk-dlg-batal-judul">
+  <form method="dialog" id="lk-form-batal" novalidate>
+    <div class="dialog__kepala"><h2 id="lk-dlg-batal-judul">Batalkan permohonan?</h2></div>
+    <div class="dialog__isi tumpuk">
+      <p>Permohonan yang sudah dibatalkan tidak dapat dibuka lagi. Bila masih perlu peralatan, Anda harus mengajukan permohonan baru.</p>
+      <div class="bidang">
+        <label class="bidang__label" for="lk-batal-alasan">Alasan pembatalan</label>
+        <textarea id="lk-batal-alasan" rows="3" maxlength="500" aria-describedby="lk-batal-alasan-galat"></textarea>
+        <p class="bidang__galat" id="lk-batal-alasan-galat"></p>
+      </div>
+      <div id="lk-batal-pesan"></div>
+    </div>
+    <div class="dialog__kaki baris-tombol">
+      <button type="submit" class="tombol tombol--bahaya" id="lk-batal-kirim" value="kirim">Ya, batalkan permohonan</button>
+      <button type="button" class="tombol" data-tutup>Kembali</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+  'use strict';
+  var el = UI.el;
+  function $(id) { return document.getElementById(id); }
+
+  var LANGKAH = ['Diajukan', 'Diverifikasi', 'Disetujui', 'Diserahkan', 'Selesai'];
+  var AKHIR = ['Ditolak', 'Dibatalkan'];
+  /* Disimpan di memori saja, tidak pernah ke localStorage atau alamat. */
+  var sesi = { kode: '', pin: '' };
+  var data = null;
+  var pemicu = null;
+  var sibuk = false;
+  var pesanTunda = '';
+
+  var form = $('lk-form'), inKode = $('lk-kode'), inPin = $('lk-pin'), tLihat = $('lk-lihat-pin');
+  var tKirim = $('lk-kirim'), hasil = $('lk-hasil'), pesanForm = $('lk-pesan-form');
+
+  function setGalat(input, pesanNode, pesan) {
+    pesanNode.textContent = pesan || '';
+    if (pesan) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  }
+  function kosong(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function pesan(wadah, jenis, isi) {
+    kosong(wadah);
+    if (!isi) return;
+    wadah.appendChild(el('div', { class: 'pesan pesan--' + jenis, role: jenis === 'galat' ? 'alert' : 'status', text: isi }));
+  }
+  function setSibuk(tombol, ya, teksSibuk, teksBiasa) {
+    tombol.disabled = ya;
+    if (ya) tombol.setAttribute('aria-busy', 'true'); else tombol.removeAttribute('aria-busy');
+    tombol.textContent = ya ? teksSibuk : teksBiasa;
+  }
+
+  tLihat.addEventListener('click', function () {
+    var lihat = inPin.type === 'password';
+    inPin.type = lihat ? 'text' : 'password';
+    tLihat.setAttribute('aria-pressed', lihat ? 'true' : 'false');
+    tLihat.textContent = lihat ? 'Sembunyikan' : 'Tampilkan';
+  });
+  inPin.addEventListener('input', function () {
+    var bersih = inPin.value.replace(/\D/g, '').slice(0, 6);
+    if (bersih !== inPin.value) inPin.value = bersih;
+  });
+
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (sibuk) return;
+    var kode = inKode.value.trim().toUpperCase();
+    var pin = inPin.value.trim();
+    var ok = true;
+    setGalat(inKode, $('lk-kode-galat'), '');
+    setGalat(inPin, $('lk-pin-galat'), '');
+    pesan(pesanForm, '', '');
+    if (!kode) { setGalat(inKode, $('lk-kode-galat'), 'Isi kode tiket.'); ok = false; }
+    if (!/^\d{6}$/.test(pin)) { setGalat(inPin, $('lk-pin-galat'), 'PIN terdiri dari 6 angka.'); ok = false; }
+    if (!ok) { (kode ? inPin : inKode).focus(); return; }
+    inKode.value = kode;
+    muat(kode, pin, true);
+  });
+
+  function muat(kode, pin, dariForm) {
+    sibuk = true;
+    setSibuk(tKirim, true, 'Memeriksa...', 'Cek status');
+    UI.keadaan(hasil, 'memuat', 'Memeriksa tiket...');
+    UI.panggil('publikLacak', kode, pin).then(function (r) {
+      sibuk = false;
+      setSibuk(tKirim, false, '', 'Cek status');
+      if (!r || !r.kode_tiket) {
+        UI.keadaan(hasil, 'galat', 'Data tiket tidak dapat dibaca. Coba lagi beberapa saat lagi.', function () { muat(kode, pin); });
+        return;
+      }
+      sesi.kode = kode; sesi.pin = pin; data = r;
+      form.hidden = true;
+      gambar(r);
+      UI.umumkan('Status tiket ' + r.kode_tiket + ': ' + r.status + '.');
+      if (dariForm) { try { hasil.focus({ preventScroll: false }); } catch (e) { hasil.focus(); } }
+    }, function (err) {
+      sibuk = false;
+      setSibuk(tKirim, false, '', 'Cek status');
+      if (!form.hidden) {
+        kosong(hasil);
+        pesan(pesanForm, 'galat', err && err.message ? err.message : 'Kode tiket atau PIN tidak cocok.');
+        UI.umumkan(err && err.message, 'galat');
+      } else {
+        UI.keadaan(hasil, 'galat', err, function () { muat(kode, pin); });
+      }
+    });
+  }
+
+  function keluar() {
+    sesi.kode = ''; sesi.pin = ''; data = null;
+    inPin.value = ''; inPin.type = 'password';
+    tLihat.setAttribute('aria-pressed', 'false'); tLihat.textContent = 'Tampilkan';
+    kosong(hasil); pesan(pesanForm, '', '');
+    form.hidden = false;
+    inKode.focus();
+    UI.umumkan('Anda sudah keluar dari tiket. Kode dan PIN sudah dihapus dari halaman ini.');
+  }
+
+  function label(status) { return el('span', { class: 'label-gudang', dataset: { status: status }, text: status }); }
+
+  function urutanLangkah(status) {
+    if (status === 'Kembali Sebagian') return 3;
+    return LANGKAH.indexOf(status);
+  }
+
+  function tanggalDari(linimasa, status) {
+    for (var i = 0; i < (linimasa || []).length; i++) if (linimasa[i] && linimasa[i].status === status) return linimasa[i].tanggal;
+    return '';
+  }
+
+  function gambarLinimasa(r) {
+    var ol = el('ol', { class: 'lk-langkah', 'aria-label': 'Tahapan permohonan' });
+    var akhir = AKHIR.indexOf(r.status) !== -1;
+    var kini = urutanLangkah(r.status);
+    LANGKAH.forEach(function (nama, i) {
+      var tahap, ket;
+      if (akhir) { var lalu = i === 0 || !!tanggalDari(r.linimasa, nama); tahap = lalu ? 'selesai' : 'lewat'; ket = lalu ? 'Sudah' : 'Tidak dilanjutkan'; }
+      else if (r.status === 'Selesai' || i < kini) { tahap = 'selesai'; ket = 'Sudah'; }
+      else if (i === kini) { tahap = 'kini'; ket = r.status === 'Kembali Sebagian' ? 'Tahap sekarang: sebagian barang sudah kembali' : 'Tahap sekarang'; }
+      else { tahap = 'nanti'; ket = 'Belum'; }
+      var tgl = tanggalDari(r.linimasa, nama);
+      var li = el('li', { dataset: { tahap: tahap } }, [
+        el('span', { class: 'tebal', text: nama }),
+        el('span', { class: 'lk-tahap', text: ket }),
+        tgl ? el('span', { class: 'keterangan angka', text: UI.tanggal(tgl) }) : null
+      ]);
+      if (tahap === 'kini') li.setAttribute('aria-current', 'step');
+      ol.appendChild(li);
+    });
+    if (akhir) {
+      var tgl = tanggalDari(r.linimasa, r.status);
+      ol.appendChild(el('li', { dataset: { tahap: 'kini' }, 'aria-current': 'step' }, [
+        el('span', { class: 'tebal', text: r.status }),
+        el('span', { class: 'lk-tahap', text: 'Status akhir' }),
+        tgl ? el('span', { class: 'keterangan angka', text: UI.tanggal(tgl) }) : null
+      ]));
+    }
+    return ol;
+  }
+
+  function sel(lbl, isi, angka) { return el('td', { 'data-label': lbl, class: angka ? 'tabel__angka angka' : null }, isi); }
+
+  function gambar(r) {
+    kosong(hasil);
+    if (pesanTunda) { hasil.appendChild(el('div', { class: 'pesan pesan--sukses bagian', role: 'status', text: pesanTunda })); pesanTunda = ''; }
+    var akhir = AKHIR.indexOf(r.status) !== -1;
+    var boleh = r.boleh || {};
+
+    hasil.appendChild(el('div', { class: 'lk-kepala' }, [
+      el('span', { class: 'label-gudang label-gudang--kode label-gudang--besar' }, [el('span', { class: 'label-gudang__kunci', text: 'Kode' }), ' ' + r.kode_tiket]),
+      el('span', { class: 'label-gudang label-gudang--besar', dataset: { status: r.status } }, [el('span', { class: 'label-gudang__kunci', text: 'Status' }), ' ' + r.status])
+    ]));
+
+    if (Number(r.terlambat_hari) > 0) {
+      hasil.appendChild(el('div', { class: 'pesan pesan--galat bagian', role: 'alert' }, [
+        el('p', { class: 'pesan__judul', text: 'Terlambat ' + Number(r.terlambat_hari) + ' hari' }),
+        el('p', { text: 'Masa pinjam sudah lewat. Segera kembalikan peralatan ke BPBD Kabupaten Banjar atau ajukan perpanjangan.' })
+      ]));
+    }
+    if (akhir) {
+      var isiAkhir = r.status === 'Ditolak' ? 'Permohonan ini ditolak.' : 'Permohonan ini sudah dibatalkan.';
+      hasil.appendChild(el('div', { class: 'pesan pesan--awas bagian', role: 'status' }, [
+        el('p', { text: isiAkhir }),
+        r.alasan_tolak ? el('p', { text: 'Alasan: ' + r.alasan_tolak }) : null
+      ]));
+    }
+
+    hasil.appendChild(el('div', { class: 'bagian' }, [el('h2', { text: 'Tahapan' }), gambarLinimasa(r)]));
+
+    var periode = UI.tanggal(r.tanggal_mulai) + ' sampai ' + UI.tanggal(r.tanggal_selesai);
+    var dl = el('dl', { class: 'rincian' });
+    [['Skema', r.skema || 'Belum ditetapkan BPBD'], ['Instansi', r.instansi_peminjam], ['Keperluan', r.keperluan],
+      ['Jenis kejadian', r.jenis_kejadian], ['Kecamatan', r.kecamatan], ['Periode pinjam', periode],
+      ['Tanggal serah terima', r.tanggal_serah ? UI.tanggal(r.tanggal_serah) : ''],
+      ['Tanggal kembali', r.tanggal_kembali ? UI.tanggal(r.tanggal_kembali) : '']].forEach(function (p) {
+      if (!p[1]) return;
+      dl.appendChild(el('dt', { text: p[0] }));
+      dl.appendChild(el('dd', { text: p[1] }));
+    });
+    hasil.appendChild(el('div', { class: 'bagian' }, [el('h2', { text: 'Ringkasan' }), dl]));
+
+    var items = Array.isArray(r.items) ? r.items : [];
+    var wItem = el('div', { class: 'bagian' }, [el('h2', { text: 'Barang' })]);
+    if (!items.length) { var k = el('div'); UI.keadaan(k, 'kosong', 'Tidak ada barang di permohonan ini.'); wItem.appendChild(k); }
+    else {
+      var tb = el('tbody');
+      items.forEach(function (it) {
+        var sat = it.satuan ? ' ' + it.satuan : '';
+        tb.appendChild(el('tr', null, [
+          sel('Barang', it.nama_barang),
+          sel('Diminta', String(it.jumlah_diminta || 0) + sat, true),
+          sel('Disetujui', String(it.jumlah_disetujui || 0) + sat, true),
+          sel('Diserahkan', String(it.jumlah_serah || 0) + sat, true),
+          sel('Dikembalikan', String(it.jumlah_kembali || 0) + sat, true)
+        ]));
+      });
+      wItem.appendChild(el('table', { class: 'tabel' }, [
+        el('caption', { class: 'sr-only', text: 'Jumlah barang per tahap' }),
+        el('thead', null, el('tr', null, ['Barang', 'Diminta', 'Disetujui', 'Diserahkan', 'Dikembalikan'].map(function (h, i) {
+          return el('th', { scope: 'col', class: i ? 'tabel__angka' : null, text: h });
+        }))),
+        tb
+      ]));
+    }
+    hasil.appendChild(wItem);
+
+    var dok = Array.isArray(r.dokumen) ? r.dokumen : [];
+    var wDok = el('div', { class: 'bagian' }, [el('h2', { text: 'Dokumen' })]);
+    if (!dok.length) { var kd = el('div'); UI.keadaan(kd, 'kosong', r.skema ? 'Belum ada dokumen yang perlu diterbitkan.' : 'Daftar dokumen muncul setelah BPBD menetapkan skema.'); wDok.appendChild(kd); }
+    else {
+      var ul = el('ul', { class: 'lk-dok' });
+      dok.forEach(function (d) {
+        var ket = d.terbit
+          ? 'Sudah terbit' + (d.nomor ? ', nomor ' + d.nomor : '') + (d.tanggal ? ', tanggal ' + UI.tanggal(d.tanggal) : '')
+          : 'Belum';
+        ul.appendChild(el('li', null, [el('span', { class: 'tebal', text: d.label }), el('br'), el('span', { class: d.terbit ? null : 'keterangan', text: ket })]));
+      });
+      wDok.appendChild(ul);
+    }
+    hasil.appendChild(wDok);
+
+    var ppj = Array.isArray(r.perpanjangan) ? r.perpanjangan : [];
+    var wPpj = el('div', { class: 'bagian' }, [el('h2', { text: 'Riwayat perpanjangan' })]);
+    if (!ppj.length) { var kp = el('div'); UI.keadaan(kp, 'kosong', 'Belum pernah ada pengajuan perpanjangan.'); wPpj.appendChild(kp); }
+    else {
+      var tp = el('tbody');
+      ppj.forEach(function (x) {
+        tp.appendChild(el('tr', null, [
+          sel('Diajukan', UI.tanggal(x.dibuat)),
+          sel('Selesai baru', UI.tanggal(x.tanggal_selesai_baru)),
+          el('td', { 'data-label': 'Keputusan' }, label(x.status))
+        ]));
+      });
+      wPpj.appendChild(el('table', { class: 'tabel' }, [
+        el('caption', { class: 'sr-only', text: 'Riwayat perpanjangan' }),
+        el('thead', null, el('tr', null, ['Diajukan', 'Selesai baru', 'Keputusan'].map(function (h) { return el('th', { scope: 'col', text: h }); }))),
+        tp
+      ]));
+    }
+    hasil.appendChild(wPpj);
+
+    var aksi = el('div', { class: 'baris-tombol bagian' });
+    if (boleh.perpanjang) aksi.appendChild(el('button', { type: 'button', class: 'tombol tombol--utama', text: 'Ajukan perpanjangan', onclick: function (e) { bukaPanjang(e.currentTarget); } }));
+    if (boleh.batal) aksi.appendChild(el('button', { type: 'button', class: 'tombol tombol--bahaya', text: 'Batalkan permohonan', onclick: function (e) { bukaBatal(e.currentTarget); } }));
+    aksi.appendChild(el('button', { type: 'button', class: 'tombol', text: 'Muat ulang status', onclick: function () { muat(sesi.kode, sesi.pin); } }));
+    aksi.appendChild(el('button', { type: 'button', class: 'tombol', text: 'Keluar', onclick: keluar }));
+    hasil.appendChild(aksi);
+  }
+
+  /* ---------- Dialog ---------- */
+  function tutup(dlg) { if (dlg.open) dlg.close(); }
+  [$('lk-dlg-panjang'), $('lk-dlg-batal')].forEach(function (dlg) {
+    dlg.querySelector('[data-tutup]').addEventListener('click', function () { tutup(dlg); });
+    dlg.addEventListener('close', function () { if (pemicu && document.contains(pemicu)) pemicu.focus(); });
+  });
+
+  function tambahHari(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10);
+  }
+
+  function bukaPanjang(tombol) {
+    pemicu = tombol;
+    var tgl = $('lk-panjang-tgl');
+    tgl.value = ''; $('lk-panjang-alasan').value = '';
+    setGalat(tgl, $('lk-panjang-tgl-galat'), ''); setGalat($('lk-panjang-alasan'), $('lk-panjang-alasan-galat'), '');
+    pesan($('lk-panjang-pesan'), '', '');
+    if (data && data.tanggal_selesai) {
+      tgl.min = tambahHari(data.tanggal_selesai, 1);
+      $('lk-panjang-kini').textContent = 'Tanggal selesai sekarang: ' + UI.tanggal(data.tanggal_selesai) + '. Tanggal baru harus sesudahnya.';
+    }
+    $('lk-dlg-panjang').showModal();
+  }
+  function bukaBatal(tombol) {
+    pemicu = tombol;
+    $('lk-batal-alasan').value = '';
+    setGalat($('lk-batal-alasan'), $('lk-batal-alasan-galat'), '');
+    pesan($('lk-batal-pesan'), '', '');
+    $('lk-dlg-batal').showModal();
+  }
+
+  function setelahAksi(dlg, wadahPesan, tombol, teksBiasa, r) {
+    setSibuk(tombol, false, '', teksBiasa);
+    if (r && r.ok) {
+      tutup(dlg);
+      pesanTunda = r.pesan || 'Permintaan Anda sudah diterima.';
+      UI.umumkan(pesanTunda);
+      muat(sesi.kode, sesi.pin, true);
+    } else {
+      pesan(wadahPesan, 'galat', (r && r.pesan) || 'Permintaan tidak dapat diproses. Coba lagi.');
+    }
+  }
+
+  $('lk-form-panjang').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var tgl = $('lk-panjang-tgl'), al = $('lk-panjang-alasan'), t = $('lk-panjang-kirim'), ok = true;
+    setGalat(tgl, $('lk-panjang-tgl-galat'), ''); setGalat(al, $('lk-panjang-alasan-galat'), '');
+    if (!tgl.value) { setGalat(tgl, $('lk-panjang-tgl-galat'), 'Pilih tanggal selesai baru.'); ok = false; }
+    else if (data && tgl.value <= data.tanggal_selesai) { setGalat(tgl, $('lk-panjang-tgl-galat'), 'Tanggal baru harus sesudah ' + UI.tanggal(data.tanggal_selesai) + '.'); ok = false; }
+    if (!al.value.trim()) { setGalat(al, $('lk-panjang-alasan-galat'), 'Tulis alasan perpanjangan.'); ok = false; }
+    if (!ok) { (tgl.getAttribute('aria-invalid') ? tgl : al).focus(); return; }
+    setSibuk(t, true, 'Mengirim...', 'Kirim pengajuan');
+    UI.panggil('publikAjukanPerpanjangan', sesi.kode, sesi.pin, tgl.value, al.value.trim()).then(function (r) {
+      setelahAksi($('lk-dlg-panjang'), $('lk-panjang-pesan'), t, 'Kirim pengajuan', r);
+    }, function (err) {
+      setSibuk(t, false, '', 'Kirim pengajuan');
+      pesan($('lk-panjang-pesan'), 'galat', err.message);
+    });
+  });
+
+  $('lk-form-batal').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var al = $('lk-batal-alasan'), t = $('lk-batal-kirim');
+    setGalat(al, $('lk-batal-alasan-galat'), '');
+    if (!al.value.trim()) { setGalat(al, $('lk-batal-alasan-galat'), 'Tulis alasan pembatalan.'); al.focus(); return; }
+    setSibuk(t, true, 'Membatalkan...', 'Ya, batalkan permohonan');
+    UI.panggil('publikBatalkan', sesi.kode, sesi.pin, al.value.trim()).then(function (r) {
+      setelahAksi($('lk-dlg-batal'), $('lk-batal-pesan'), t, 'Ya, batalkan permohonan', r);
+    }, function (err) {
+      setSibuk(t, false, '', 'Ya, batalkan permohonan');
+      pesan($('lk-batal-pesan'), 'galat', err.message);
+    });
+  });
+
+  UI.daftar('lacak', {
+    judul: 'Lacak tiket',
+    tampil: function (param) {
+      var kode = param && param.kode ? String(param.kode).trim().toUpperCase().slice(0, 20) : '';
+      if (kode && kode !== sesi.kode) {
+        if (sesi.kode) keluar();
+        inKode.value = kode;
+      }
+      if (!sesi.kode) form.hidden = false;
+    }
+  });
+});
+</script>

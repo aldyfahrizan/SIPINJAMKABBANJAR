@@ -1,0 +1,151 @@
+{
+  "ba-1.txt": {
+    "jenis_ba": "PENEMPATAN",
+    "nomor_ba": "300.2.1/017/BA-PNP/KL/BPBD/2026",
+    "nomor_ba_rujukan": "",
+    "tanggal_ba": "2026-12-14",
+    "nama_pj": "NAMA PENANGGUNG JAWAB CONTOH",
+    "instansi_peminjam": "Panitia Pelaksana Haul Akbar Sekumpul CONTOH",
+    "keperluan": "Penyediaan air bersih bagi jamaah haul",
+    "lokasi_teks": "Posko Induk Panitia, Kelurahan Sekumpul, Kecamatan Martapura",
+    "tanggal_mulai": "2026-12-20",
+    "tanggal_selesai": "2026-12-28",
+    "items": [
+      {
+        "nama_barang": "Tandon Air 1.200 Liter",
+        "jumlah": 4,
+        "satuan": "unit",
+        "kondisi_kembali": "Baik"
+      },
+      {
+        "nama_barang": "Selang Air 1 inci",
+        "jumlah": 2,
+        "satuan": "roll",
+        "kondisi_kembali": "Baik"
+      }
+    ],
+    "keyakinan": 1
+  },
+  "ba-2.txt": {
+    "jenis_ba": "PENGEMBALIAN",
+    "nomor_ba": "300.2.1/009/BA-PGB/KL/BPBD/2026",
+    "nomor_ba_rujukan": "300.2.1/017/BA-PNP/KL/BPBD/2026",
+    "tanggal_ba": "2026-12-29",
+    "nama_pj": "NAMA PENANGGUNG JAWAB CONTOH",
+    "instansi_peminjam": "Panitia Pelaksana Haul Akbar Sekumpul CONTOH",
+    "keperluan": "",
+    "lokasi_teks": "",
+    "tanggal_mulai": "",
+    "tanggal_selesai": "",
+    "items": [
+      {
+        "nama_barang": "Tandon Air 1.200 Liter",
+        "jumlah": 4,
+        "satuan": "unit",
+        "kondisi_kembali": "Baik"
+      },
+      {
+        "nama_barang": "Selang Air 1 inci",
+        "jumlah": 2,
+        "satuan": "roll",
+        "kondisi_kembali": "Rusak Ringan"
+      }
+    ],
+    "keyakinan": 1
+  },
+  "ba-3.txt": {
+    "jenis_ba": "PINJAM_PAKAI",
+    "nomor_ba": "300.2.1/023/BAST/KL/BPBD/2026",
+    "nomor_ba_rujukan": "PPK/BPBD-BJR/004/XII/2026",
+    "tanggal_ba": "2026-12-31",
+    "nama_pj": "NAMA PENERIMA CONTOH",
+    "instansi_peminjam": "BPBD Kabupaten Sungai Contoh",
+    "keperluan": "penanganan kebakaran hutan dan lahan di wilayah Kabupaten Sungai Contoh",
+    "lokasi_teks": "",
+    "tanggal_mulai": "2027-01-01",
+    "tanggal_selesai": "2027-01-07",
+    "items": [
+      {
+        "nama_barang": "Pompa Air Alkon 5,5 PK",
+        "jumlah": 2,
+        "satuan": "unit",
+        "kondisi_kembali": "Baik"
+      },
+      {
+        "nama_barang": "Selang Pemadam 1,5 inci 20 meter",
+        "jumlah": 10,
+        "satuan": "roll",
+        "kondisi_kembali": "Baik"
+      },
+      {
+        "nama_barang": "Nozzle Pemadam",
+        "jumlah": 4,
+        "satuan": "buah",
+        "kondisi_kembali": "Baik"
+      }
+    ],
+    "keyakinan": 1
+  },
+  "ba-4.txt": {
+    "jenis_ba": "PENEMPATAN",
+    "nomor_ba": "300.2.1/021/BA-PNP/KL/BPBD/2026",
+    "nomor_ba_rujukan": "",
+    "tanggal_ba": "2026-12-16",
+    "nama_pj": "NAMA KETUA KELOMPOK CONTOH",
+    "instansi_peminjam": "Masyarakat Peduli Api (MPA) Desa Sungai Contoh",
+    "keperluan": "Siaga kebakaran hutan dan lahan musim kemarau",
+    "lokasi_teks": "Pos MPA Desa Sungai Contoh, Kecamatan Gambut",
+    "tanggal_mulai": "2026-12-17",
+    "tanggal_selesai": "2027-01-15",
+    "items": [
+      {
+        "nama_barang": "Pompa Jinjing Karhutla",
+        "jumlah": 1,
+        "satuan": "unit",
+        "kondisi_kembali": "Baik"
+      },
+      {
+        "nama_barang": "Selang Pemadam 1,5 inci",
+        "jumlah": 6,
+        "satuan": "roll",
+        "kondisi_kembali": "Baik"
+      }
+    ],
+    "keyakinan": 1
+  },
+  "ba-5.txt": {
+    "jenis_ba": "",
+    "nomor_ba": "300.2.1/019/BA-PNP/KL/BPBD/2026",
+    "nomor_ba_rujukan": "",
+    "tanggal_ba": "",
+    "nama_pj": "",
+    "instansi_peminjam": "",
+    "keperluan": "",
+    "lokasi_teks": "",
+    "tanggal_mulai": "",
+    "tanggal_selesai": "",
+    "items": [
+      {
+        "nama_barang": "Tandon Air 1.200 Liter",
+        "jumlah": 2,
+        "satuan": "unit",
+        "kondisi_kembali": ""
+      }
+    ],
+    "keyakinan": 0.4
+  },
+  "ba-6.txt": {
+    "jenis_ba": "",
+    "nomor_ba": "005/214/KL/BPBD/2026",
+    "nomor_ba_rujukan": "",
+    "tanggal_ba": "2026-12-10",
+    "nama_pj": "",
+    "instansi_peminjam": "",
+    "keperluan": "",
+    "lokasi_teks": "",
+    "tanggal_mulai": "",
+    "tanggal_selesai": "",
+    "items": [],
+    "keyakinan": 0.25
+  }
+}

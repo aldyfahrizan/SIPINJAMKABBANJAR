@@ -1,0 +1,166 @@
+<style>
+  section[data-hal="skema"] .sk-blok { border: 1px solid var(--garis-kuat); padding: var(--j4); background: var(--kertas); }
+  section[data-hal="skema"] .sk-blok h3 { margin: 0 0 var(--j2); }
+  section[data-hal="skema"] .sk-blok p { margin: 0 0 var(--j2); }
+  section[data-hal="skema"] .sk-form { max-width: var(--lebar-baca); }
+  section[data-hal="skema"] .sk-hasil h3 { margin: var(--j6) 0 var(--j2); }
+  section[data-hal="skema"] .sk-hasil ul { margin: 0 0 var(--j3); padding-left: 1.25rem; }
+  section[data-hal="skema"] .sk-hasil .sk-tahap { margin: var(--j3) 0 var(--j1); }
+  section[data-hal="skema"] .sk-dasar dt { font-weight: 700; margin-top: var(--j4); }
+  section[data-hal="skema"] .sk-dasar dd { margin: var(--j1) 0 0; }
+</style>
+
+<h1>Cek skema peminjaman</h1>
+<p class="pengantar lebar-baca">BPBD Kabupaten Banjar meminjamkan peralatan lewat tiga skema. Skema ditentukan oleh siapa peminjamnya, dan menentukan dokumen yang perlu disiapkan.</p>
+
+<div class="bagian">
+  <h2>Tiga skema</h2>
+  <ul class="kisi" style="list-style:none;padding:0;margin:0">
+    <li class="sk-blok">
+      <h3>Pinjam Pakai</h3>
+      <p><span class="tebal">Untuk:</span> instansi pemerintah pusat dan pemerintah daerah lain.</p>
+      <p>Barang dipinjamkan antarpemerintah dengan persetujuan Bupati dan perjanjian tertulis.</p>
+    </li>
+    <li class="sk-blok">
+      <h3>Penggunaan Sementara</h3>
+      <p><span class="tebal">Untuk:</span> perangkat daerah Pemerintah Kabupaten Banjar.</p>
+      <p>Barang dipakai sementara oleh perangkat daerah lain berdasarkan kesepakatan tertulis.</p>
+    </li>
+    <li class="sk-blok">
+      <h3>Penempatan Dukungan Operasional</h3>
+      <p><span class="tebal">Untuk:</span> pemerintah desa, kelompok masyarakat, relawan, dan panitia kegiatan.</p>
+      <p>Barang ditempatkan untuk mendukung kegiatan, tetapi tetap dioperasikan dan diawasi petugas BPBD.</p>
+    </li>
+  </ul>
+  <p class="keterangan">Badan usaha atau perusahaan tidak dilayani.</p>
+</div>
+
+<form class="sk-form tumpuk bagian" id="sk-form" novalidate>
+  <h2>Periksa skema Anda</h2>
+  <div class="bidang">
+    <label class="bidang__label" for="sk-kategori">Kategori peminjam</label>
+    <select id="sk-kategori" aria-describedby="sk-kategori-galat"><option value="">Pilih kategori</option></select>
+    <p class="bidang__galat" id="sk-kategori-galat"></p>
+  </div>
+  <div class="bidang">
+    <label class="bidang__label" for="sk-instansi">Nama instansi atau kelompok</label>
+    <p class="bidang__petunjuk" id="sk-instansi-petunjuk">Contoh: Pemerintah Desa Sungai Tabuk Keramat</p>
+    <input id="sk-instansi" maxlength="120" autocomplete="organization" aria-describedby="sk-instansi-petunjuk sk-instansi-galat">
+    <p class="bidang__galat" id="sk-instansi-galat"></p>
+  </div>
+  <div class="bidang bidang--pendek">
+    <label class="bidang__label" for="sk-lama">Lama pemakaian <span class="bidang__opsional">(opsional, hari)</span></label>
+    <input id="sk-lama" type="number" inputmode="numeric" min="1" max="3650" step="1" aria-describedby="sk-lama-galat">
+    <p class="bidang__galat" id="sk-lama-galat"></p>
+  </div>
+  <div class="baris-tombol"><button type="submit" class="tombol tombol--utama" id="sk-kirim">Cek skema</button></div>
+</form>
+
+<div id="sk-hasil" class="sk-hasil bagian lebar-baca" tabindex="-1" aria-live="polite"></div>
+
+<script>
+(window.SIPAKAT_ANTRE = window.SIPAKAT_ANTRE || []).push(function (UI) {
+  'use strict';
+  var el = UI.el;
+  function $(id) { return document.getElementById(id); }
+  var TAHAP = [['sebelum_serah', 'Sebelum serah terima'], ['saat_serah', 'Saat serah terima'], ['saat_kembali', 'Saat pengembalian']];
+  var STATUS_DASAR = { T: 'terverifikasi dari JDIH resmi', S: 'dari sumber sekunder, perlu dicek ulang', V: 'perlu verifikasi' };
+  var sel = $('sk-kategori'), inst = $('sk-instansi'), lama = $('sk-lama'), tKirim = $('sk-kirim'), hasil = $('sk-hasil');
+  var terisi = false, sibuk = false;
+
+  function setGalat(input, id, p) {
+    $(id).textContent = p || '';
+    if (p) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  }
+  function kosong(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  function isiKategori() {
+    if (terisi) return;
+    UI.awal.then(function (a) {
+      (a && a.kategori_peminjam || []).forEach(function (k) { sel.appendChild(el('option', { value: k.kunci, text: k.label })); });
+      terisi = true;
+    });
+  }
+
+  $('sk-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (sibuk) return;
+    var ok = true, n = lama.value.trim();
+    setGalat(sel, 'sk-kategori-galat', ''); setGalat(inst, 'sk-instansi-galat', ''); setGalat(lama, 'sk-lama-galat', '');
+    if (!sel.value) { setGalat(sel, 'sk-kategori-galat', 'Pilih kategori peminjam.'); ok = false; }
+    if (!inst.value.trim()) { setGalat(inst, 'sk-instansi-galat', 'Isi nama instansi atau kelompok.'); ok = false; }
+    if (n && !/^\d+$/.test(n) || n === '0') { setGalat(lama, 'sk-lama-galat', 'Isi lama pemakaian dengan angka hari, atau kosongkan.'); ok = false; }
+    if (!ok) { var g = document.querySelector('section[data-hal="skema"] [aria-invalid="true"]'); if (g) g.focus(); return; }
+    cek(sel.value, inst.value.trim(), n ? Number(n) : 0);
+  });
+
+  function cek(k, i, l) {
+    sibuk = true; tKirim.disabled = true; tKirim.setAttribute('aria-busy', 'true'); tKirim.textContent = 'Memeriksa...';
+    UI.keadaan(hasil, 'memuat', 'Memeriksa skema...');
+    function selesai() { sibuk = false; tKirim.disabled = false; tKirim.removeAttribute('aria-busy'); tKirim.textContent = 'Cek skema'; }
+    UI.panggil('publikCekSkema', k, i, l).then(function (r) {
+      selesai(); gambar(r, l);
+      UI.umumkan(r && r.dilayani === false ? 'Kategori ini tidak dilayani.' : 'Skema Anda: ' + (r && r.skema) + '.');
+      hasil.focus();
+    }, function (err) { selesai(); UI.keadaan(hasil, 'galat', err, function () { cek(k, i, l); }); });
+  }
+
+  function daftar(arr) { var u = el('ul'); arr.forEach(function (x) { u.appendChild(el('li', { text: x })); }); return u; }
+
+  function gambar(r, l) {
+    kosong(hasil);
+    if (!r) { UI.keadaan(hasil, 'galat', 'Hasil tidak dapat dibaca. Coba lagi.'); return; }
+    hasil.appendChild(el('h2', { text: 'Hasil pemeriksaan' }));
+    if (r.dilayani === false || !r.skema) {
+      hasil.appendChild(el('div', { class: 'pesan pesan--awas', role: 'status' }, [
+        el('p', { class: 'pesan__judul', text: 'Kategori ini tidak dilayani' }),
+        el('p', { text: r.alasan || 'BPBD Kabupaten Banjar tidak meminjamkan peralatan kepada badan usaha atau perusahaan.' })
+      ]));
+      return;
+    }
+    hasil.appendChild(el('p', null, [el('span', { class: 'label-gudang label-gudang--besar' }, [el('span', { class: 'label-gudang__kunci', text: 'Skema' }), ' ' + r.skema])]));
+    if (r.ringkas) hasil.appendChild(el('p', { text: r.ringkas }));
+    if (r.alasan) hasil.appendChild(el('p', { text: r.alasan }));
+    if (r.perlu_verifikasi) hasil.appendChild(el('div', { class: 'pesan pesan--awas', role: 'status', text: 'Nama instansi tidak sepenuhnya sesuai dengan kategori yang Anda pilih. Petugas BPBD akan memeriksa skema ini saat verifikasi.' }));
+
+    var dok = Array.isArray(r.dokumen) ? r.dokumen : [];
+    hasil.appendChild(el('h3', { text: 'Dokumen yang diperlukan' }));
+    if (!dok.length) hasil.appendChild(el('p', { class: 'keterangan', text: 'Daftar dokumen belum tersedia.' }));
+    TAHAP.forEach(function (t) {
+      var d = dok.filter(function (x) { return x && x.tahap === t[0]; });
+      if (!d.length) return;
+      hasil.appendChild(el('p', { class: 'tebal sk-tahap', text: t[1] }));
+      hasil.appendChild(daftar(d.map(function (x) { return x.label + (x.wajib === false ? ' (bila diperlukan)' : ''); })));
+    });
+
+    if (r.penandatangan && r.penandatangan.length) {
+      hasil.appendChild(el('h3', { text: 'Penanda tangan' }));
+      hasil.appendChild(daftar(r.penandatangan));
+    }
+    var batas = [];
+    if (r.batas_hari) batas.push('Lama pemakaian paling lama ' + r.batas_hari + ' hari.');
+    (r.peringatan || []).forEach(function (p) { batas.push(p); });
+    if (l && r.batas_hari && l > r.batas_hari) batas.unshift('Lama yang Anda isi (' + l + ' hari) melebihi batas skema ini.');
+    if (batas.length) {
+      hasil.appendChild(el('h3', { text: 'Batas dan perhatian' }));
+      hasil.appendChild(daftar(batas));
+    }
+
+    hasil.appendChild(el('h3', { text: 'Dasar hukum' }));
+    var dasar = Array.isArray(r.dasar) ? r.dasar : [];
+    if (!dasar.length) hasil.appendChild(el('p', { class: 'keterangan', text: 'Rincian dasar hukum belum dimuat.' }));
+    else {
+      var dl = el('dl', { class: 'sk-dasar' });
+      dasar.forEach(function (d) {
+        dl.appendChild(el('dt', { text: d.peraturan + (d.pasal ? ', ' + d.pasal : '') }));
+        if (d.isi) dl.appendChild(el('dd', { text: d.isi }));
+        dl.appendChild(el('dd', { class: 'keterangan', text: 'Status sumber: ' + (STATUS_DASAR[d.status] || 'perlu verifikasi') + '.' }));
+      });
+      hasil.appendChild(dl);
+    }
+    hasil.appendChild(el('div', { class: 'baris-tombol bagian' }, el('a', { class: 'tombol tombol--utama', href: '#/ajukan', text: 'Lanjut ajukan peminjaman' })));
+  }
+
+  UI.daftar('skema', { judul: 'Cek skema', tampil: function () { isiKategori(); } });
+});
+</script>
